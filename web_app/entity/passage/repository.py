@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from entity.passage.entity import LessonPassage
 from entity.lesson_line.entity import LessonLine
+from entity.validation import hsk_level_variants
 
 
 class PassageRepository:
@@ -52,7 +53,7 @@ class PassageRepository:
         """
         query = self.session.query(LessonPassage)
         if hsk_level:
-            query = query.filter(LessonPassage.hsk_level == hsk_level)
+            query = query.filter(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
         if book_code:
             query = query.filter(LessonPassage.book_code == book_code)
         if q:
@@ -94,7 +95,7 @@ class PassageRepository:
             .outerjoin(LessonLine, LessonPassage.lesson_id == LessonLine.lesson_id)
         )
         if hsk_level:
-            q = q.where(LessonPassage.hsk_level == hsk_level)
+            q = q.where(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
         q = q.group_by(
             LessonPassage.lesson_id, LessonPassage.hsk_level,
             LessonPassage.title_en, LessonPassage.title_vn,

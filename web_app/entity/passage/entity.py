@@ -15,6 +15,7 @@ The lesson content lives in the related `lesson_lines` table
 """
 
 from sqlalchemy import Column, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from entity.database import Base
 
@@ -29,6 +30,7 @@ class LessonPassage(Base):
     # Lesson title, stored on the lesson's part-1 passage (localized).
     title_en = Column(String(255), nullable=True)
     title_vn = Column(String(255), nullable=True)
+    content = Column(JSONB, nullable=True)
 
     # One passage → many lines (cascade delete mirrors DB ON DELETE CASCADE)
     lines = relationship(

@@ -17,6 +17,26 @@ the rest of that entity's service already uses.
 
 from __future__ import annotations
 
+import re
+
+_HSK_NUM_RE = re.compile(r"^(?:HSK|H)?(\d+)$")
+
+
+def hsk_level_variants(hsk_level: str) -> list[str]:
+    """Return both 'HSK<n>' and 'H<n>' representations for an HSK level filter.
+
+    Legacy rows store 'HSK1'..'HSK6' while HSK v3 rows store 'H1'..'H9';
+    matching both lets callers query either form seamlessly.
+    """
+    raw = str(hsk_level or "").strip()
+    if not raw:
+        return []
+    m = _HSK_NUM_RE.match(raw.upper())
+    if m:
+        num = m.group(1)
+        return [f"HSK{num}", f"H{num}"]
+    return [raw]
+
 
 def require_str(error_cls, field: str, value, max_len: int | None = None) -> str:
     """Non-empty, trimmed string. Raises if missing, wrong type, or too long."""

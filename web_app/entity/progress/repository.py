@@ -21,6 +21,7 @@ from entity.passage_vocabulary.entity import PassageVocabulary
 from entity.record.entity import VocabRecord
 from entity.user_lesson_part_progress.entity import UserLessonPartProgress
 from entity.user_learning_state.entity import UserLearningState
+from entity.validation import hsk_level_variants
 
 
 class ProgressRepository:
@@ -114,7 +115,7 @@ class ProgressRepository:
             select(LessonPassage.lesson_id, PassageVocabulary.cn)
             .select_from(LessonPassage)
             .outerjoin(PassageVocabulary, PassageVocabulary.lesson_id == LessonPassage.lesson_id)
-            .where(LessonPassage.hsk_level == hsk_level)
+            .where(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
             .order_by(LessonPassage.lesson_id, PassageVocabulary.cn)
         ).all()
 
