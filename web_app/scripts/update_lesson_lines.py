@@ -46,9 +46,9 @@ def connect():
 def compute_updates(cur):
     """Return (total_rows, [(id, new_line_id, new_audio_key), ...]) for rows that change."""
     cur.execute("""
-        SELECT id, passage_id, line_id, audio_key
+        SELECT id, lesson_id, line_id, audio_key
         FROM lesson_lines
-        ORDER BY passage_id, line_id
+        ORDER BY lesson_id, line_id
     """)
     rows = cur.fetchall()
 
@@ -69,9 +69,9 @@ def compute_updates(cur):
 def count_duplicate_keys(cur):
     cur.execute("""
         SELECT COUNT(*) FROM (
-            SELECT passage_id, line_id
+            SELECT lesson_id, line_id
             FROM lesson_lines
-            GROUP BY passage_id, line_id
+            GROUP BY lesson_id, line_id
             HAVING COUNT(*) > 1
         ) d
     """)

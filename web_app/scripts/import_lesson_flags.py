@@ -78,7 +78,7 @@ def main():
     conn = connect()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT passage_id, line_id FROM lesson_lines")
+            cur.execute("SELECT lesson_id, line_id FROM lesson_lines")
             existing = {(p, l) for p, l in cur.fetchall()}
 
         present = {k: v for k, v in flags.items() if k in existing}
@@ -105,7 +105,7 @@ def main():
         with conn.cursor() as cur:
             cur.execute("ALTER TABLE lesson_lines ADD COLUMN IF NOT EXISTS flag SMALLINT DEFAULT 1")
             cur.executemany(
-                "UPDATE lesson_lines SET flag = %s WHERE passage_id = %s AND line_id = %s",
+                "UPDATE lesson_lines SET flag = %s WHERE lesson_id = %s AND line_id = %s",
                 [(v, passage_id, line_id) for (passage_id, line_id), v in present.items()],
             )
         conn.commit()

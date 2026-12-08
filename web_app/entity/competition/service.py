@@ -48,7 +48,7 @@ def prepare_room_settings(data):
     except (TypeError, ValueError):
         return None, "HSK level is required"
 
-    passage_ids = [str(p).strip() for p in (data.get("passage_ids") or []) if str(p).strip()]
+    passage_ids = [str(p).strip() for p in (data.get("lesson_ids") or []) if str(p).strip()]
     if not passage_ids:
         return None, "Select at least one lesson part"
 
@@ -91,7 +91,7 @@ def prepare_room_settings(data):
 
     return {
         "level": level,
-        "passage_ids": passage_ids,
+        "lesson_ids": passage_ids,
         "category": category,
         "activity_type": activity_type,
         "max_users": max_users,
@@ -155,7 +155,7 @@ def get_competition_room_by_code(room_code):
             "room_code": row[1],
             "host_user_id": row[2],
             "level": row[3],
-            "passage_ids": passage_ids or [],
+            "lesson_ids": passage_ids or [],
             "word_count": row[5],
             "max_users": row[6],
             "section_timeout_minutes": row[7],
@@ -325,7 +325,7 @@ def update_competition_room(room_code, host_user_id, data):
         CompetitionRepository(session).update_room_settings(
             room["id"],
             category=settings["category"], activity_type=settings["activity_type"],
-            level=settings["level"], passage_ids=settings["passage_ids"],
+            level=settings["level"], passage_ids=settings["lesson_ids"],
             word_count=settings["source_count"], max_users=settings["max_users"],
             section_timeout_minutes=settings["section_timeout_minutes"],
         )
@@ -402,7 +402,7 @@ def start_competition_session(room_code, host_user_id, lang="vi"):
         return None, "Only the host can start"
     if room["status"] == "running":
         return None, "Room is already running"
-    if not room.get("passage_ids"):
+    if not room.get("lesson_ids"):
         return None, "No lessons selected"
 
     category = room.get("category") or "vocab"
@@ -413,7 +413,7 @@ def start_competition_session(room_code, host_user_id, lang="vi"):
         from service.lesson_task_service import build_lesson_tasks
         activity_type = room.get("activity_type") or "all"
         types = None if activity_type == "all" else activity_type.split(",")
-        lesson_tasks = build_lesson_tasks(room["passage_ids"], mode="master", types=types, lang=lang)
+        lesson_tasks = build_lesson_tasks(room["lesson_ids"], mode="master", types=types, lang=lang)
         if not lesson_tasks:
             return None, "The selected lessons have no tasks"
     elif category == "book":
@@ -421,7 +421,7 @@ def start_competition_session(room_code, host_user_id, lang="vi"):
         # selected parts) purely to validate it is non-empty; clients then fetch the same
         # deterministic pool from the session's participant set at trainer start.
         from entity.user_saved_word.service import get_competition_book_words
-        pool = get_competition_book_words(_room_member_ids(room["id"]), room["passage_ids"])
+        pool = get_competition_book_words(_room_member_ids(room["id"]), room["lesson_ids"])
         if not pool:
             return None, "No saved words in the selected parts"
 

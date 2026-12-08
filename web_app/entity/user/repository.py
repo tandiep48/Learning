@@ -104,24 +104,24 @@ class UserRepository:
         """
         lvl = cast(
             func.regexp_replace(
-                func.split_part(LessonPassage.passage_id, "_", 1), r"\D", "", "g"
+                func.split_part(LessonPassage.lesson_id, "_", 1), r"\D", "", "g"
             ),
             Integer,
         ).label("lvl")
-        is_lesson_passage = LessonPassage.passage_id.op("~")(r"^H\d+_\d+_\d+$")
+        is_lesson_passage = LessonPassage.lesson_id.op("~")(r"^H\d+_\d+_\d+$")
 
         parts_by_level = {}
         q_parts = (
             self.session.query(
                 lvl,
                 func.count().label("total_parts"),
-                func.count(UserLessonPartProgress.passage_id).label("done_parts"),
+                func.count(UserLessonPartProgress.lesson_id).label("done_parts"),
             )
             .select_from(LessonPassage)
             .outerjoin(
                 UserLessonPartProgress,
                 and_(
-                    UserLessonPartProgress.passage_id == LessonPassage.passage_id,
+                    UserLessonPartProgress.lesson_id == LessonPassage.lesson_id,
                     UserLessonPartProgress.user_id == user_id,
                     UserLessonPartProgress.lesson_trainer_completed_at.isnot(None),
                 ),
@@ -145,7 +145,7 @@ class UserRepository:
             .select_from(LessonPassage)
             .join(
                 PassageVocabulary,
-                PassageVocabulary.passage_id == LessonPassage.passage_id,
+                PassageVocabulary.lesson_id == LessonPassage.lesson_id,
             )
             .filter(is_lesson_passage)
             .group_by(lvl)

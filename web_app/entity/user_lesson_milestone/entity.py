@@ -22,6 +22,6 @@ class UserLessonMilestone(Base):
     __tablename__ = "user_lesson_milestone"
 
     user_id = Column(BigInteger, primary_key=True)
-    passage_id = Column(String, primary_key=True)
+    lesson_id = Column(String, primary_key=True)
     step = Column(SmallInteger, primary_key=True)
     completed_at = Column(DateTime(timezone=True), nullable=False)

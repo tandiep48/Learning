@@ -24,9 +24,9 @@ class UserSavedWord(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    passage_id = Column(
+    lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.passage_id", ondelete="CASCADE"),
+        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
         primary_key=True,
     )
     cn = Column(
@@ -40,12 +40,12 @@ class UserSavedWord(Base):
         """Serialize to a plain dict for JSON responses."""
         return {
             "user_id": self.user_id,
-            "passage_id": self.passage_id,
+            "lesson_id": self.lesson_id,
             "cn": self.cn,
         }
 
     def __repr__(self) -> str:
         return (
             f"<UserSavedWord user_id={self.user_id} "
-            f"passage_id={self.passage_id!r} cn={self.cn!r}>"
+            f"lesson_id={self.lesson_id!r} cn={self.cn!r}>"
         )

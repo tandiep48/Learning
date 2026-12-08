@@ -70,14 +70,14 @@ def replace_passage(session, code, passage):
     row = session.get(LessonPassage, passage_id)
     is_new = row is None
     if is_new:
-        session.add(LessonPassage(passage_id=passage_id, hsk_level=None, book_code=code))
+        session.add(LessonPassage(lesson_id=passage_id, hsk_level=None, book_code=code))
     else:
         row.book_code = code
         row.hsk_level = None
 
     # Replace lines: DELETE runs immediately, so the inserts below never clash on the
-    # (passage_id, line_id) unique index.
-    session.query(LessonLine).filter(LessonLine.passage_id == passage_id).delete(
+    # (lesson_id, line_id) unique index.
+    session.query(LessonLine).filter(LessonLine.lesson_id == passage_id).delete(
         synchronize_session=False
     )
 
@@ -85,7 +85,7 @@ def replace_passage(session, code, passage):
     for line in lines:
         translations = line.get("translations") or {}
         session.add(LessonLine(
-            passage_id=passage_id,
+            lesson_id=passage_id,
             line_id=line.get("line_id"),
             speaker=line.get("speaker"),
             content=line.get("content"),
@@ -190,7 +190,7 @@ def main():
     try:
         # Which book passages already exist, so the report can show new vs replaced.
         existing_pids = {
-            pid for (pid,) in session.query(LessonPassage.passage_id)
+            pid for (pid,) in session.query(LessonPassage.lesson_id)
             .filter(LessonPassage.book_code.isnot(None)).all()
         }
 

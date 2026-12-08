@@ -74,8 +74,8 @@ def load_h4(path):
 def report_h4(session, passages):
     """Return (passage_count, line_count, new_passages, bad_ids)."""
     existing = {
-        pid for (pid,) in session.query(LessonPassage.passage_id)
-        .filter(LessonPassage.passage_id.like("H4=_%", escape="=")).all()
+        pid for (pid,) in session.query(LessonPassage.lesson_id)
+        .filter(LessonPassage.lesson_id.like("H4=_%", escape="=")).all()
     }
     line_count = sum(len(p.get("lines", []) or []) for p in passages)
     new_count = sum(1 for p in passages if p["passage_id"] not in existing)
@@ -91,20 +91,20 @@ def apply_h4(session, passages):
 
         row = session.get(LessonPassage, passage_id)
         if row is None:
-            session.add(LessonPassage(passage_id=passage_id, hsk_level=H4_HSK_LEVEL))
+            session.add(LessonPassage(lesson_id=passage_id, hsk_level=H4_HSK_LEVEL))
         else:
             row.hsk_level = H4_HSK_LEVEL
 
         # DELETE runs immediately, so the inserts never clash on the
-        # (passage_id, line_id) unique index.
-        session.query(LessonLine).filter(LessonLine.passage_id == passage_id).delete(
+        # (lesson_id, line_id) unique index.
+        session.query(LessonLine).filter(LessonLine.lesson_id == passage_id).delete(
             synchronize_session=False
         )
 
         for line in passage.get("lines", []) or []:
             translations = line.get("translations") or {}
             session.add(LessonLine(
-                passage_id=passage_id,
+                lesson_id=passage_id,
                 line_id=line.get("line_id"),
                 speaker=line.get("speaker"),
                 content=line.get("content"),

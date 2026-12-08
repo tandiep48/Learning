@@ -148,7 +148,7 @@ def build_lesson_tasks(passage_ids, mode="part", types=None, lang="vi"):
 
         pools["meaning"].append({
             "type": "meaning",
-            "passage_id": line_passage_id,
+            "lesson_id": line_passage_id,
             "line_id": line_id,
             "content": line["content"],
             "options": m_options,
@@ -160,7 +160,7 @@ def build_lesson_tasks(passage_ids, mode="part", types=None, lang="vi"):
 
         pools["listening"].append({
             "type": "listening",
-            "passage_id": line_passage_id,
+            "lesson_id": line_passage_id,
             "line_id": line_id,
             "options": m_options,  # Same options logic as meaning
             "correct_answer": correct_meaning,
@@ -176,7 +176,7 @@ def build_lesson_tasks(passage_ids, mode="part", types=None, lang="vi"):
             random.shuffle(shuffled_tokens)
             pools["reorder"].append({
                 "type": "reorder",
-                "passage_id": line_passage_id,
+                "lesson_id": line_passage_id,
                 "line_id": line_id,
                 "content": line["content"],
                 "tokens": tokens,
@@ -189,7 +189,7 @@ def build_lesson_tasks(passage_ids, mode="part", types=None, lang="vi"):
 
         pools["typing"].append({
             "type": "typing",
-            "passage_id": line_passage_id,
+            "lesson_id": line_passage_id,
             "line_id": line_id,
             "content": line["content"],
             "correct_answer": line["content"],

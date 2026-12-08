@@ -82,7 +82,7 @@ def wire(monkeypatch, repo, *, part_vocab=PART_WORDS, learned=()):
 
 
 def get_milestone(client, passage_id=PASSAGE):
-    response = client.get(f"/api/lesson/milestone?passage_id={passage_id}")
+    response = client.get(f"/api/lesson/milestone?lesson_id={passage_id}")
     assert response.status_code == 200
     return response.get_json()
 
@@ -175,7 +175,7 @@ def test_get_requires_a_passage_id(client, monkeypatch):
 
 def post_step(client, step, passage_id=PASSAGE):
     return client.post(
-        "/api/lesson/milestone", json={"passage_id": passage_id, "step": step}
+        "/api/lesson/milestone", json={"lesson_id": passage_id, "step": step}
     )
 
 

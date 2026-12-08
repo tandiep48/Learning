@@ -23,12 +23,12 @@ def test_prefix_matches_only_its_lesson_not_sibling_lessons():
     try:
         session.add_all(
             [
-                LessonPassage(passage_id="H1_2_1"),
-                LessonPassage(passage_id="H1_2_2"),
+                LessonPassage(lesson_id="H1_2_1"),
+                LessonPassage(lesson_id="H1_2_2"),
                 # Sibling lessons the unescaped "_" wildcard used to swallow.
-                LessonPassage(passage_id="H1_20_1"),
-                LessonPassage(passage_id="H1_21_1"),
-                LessonPassage(passage_id="H1_1_1"),
+                LessonPassage(lesson_id="H1_20_1"),
+                LessonPassage(lesson_id="H1_21_1"),
+                LessonPassage(lesson_id="H1_1_1"),
             ]
         )
         session.commit()

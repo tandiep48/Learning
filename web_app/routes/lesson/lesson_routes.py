@@ -106,7 +106,7 @@ def log_lesson_event(user_id, session_id, passage_id, line_id, task_type,
             "ts": datetime.now().isoformat(timespec="seconds"),
             "user_id": user_id,
             "session_id": session_id,
-            "passage_id": passage_id,
+            "lesson_id": passage_id,
             "line_id": line_id,
             "type": task_type,
             "is_correct": is_correct,
@@ -163,9 +163,9 @@ def get_book(code):
 @login_required
 def complete_lesson_part():
     data = request.get_json(silent=True) or {}
-    passage_id = data.get('passage_id')
+    passage_id = data.get('lesson_id')
     if not passage_id:
-        return jsonify({"error": "passage_id is required"}), 400
+        return jsonify({"error": "lesson_id is required"}), 400
 
     try:
         total = int(data.get('total', 0))
@@ -173,7 +173,7 @@ def complete_lesson_part():
     except (TypeError, ValueError):
         total, correct = 0, 0
     if total <= 0:
-        return jsonify({"status": "incomplete", "passage_id": passage_id}), 200
+        return jsonify({"status": "incomplete", "lesson_id": passage_id}), 200
 
     mode = 'master' if data.get('mode') == 'master' else 'part'
     ratio = correct / total
@@ -187,7 +187,7 @@ def complete_lesson_part():
         store_score = score_pct
     else:
         if ratio < LESSON_PASS_THRESHOLD:
-            return jsonify({"status": "incomplete", "passage_id": passage_id}), 200
+            return jsonify({"status": "incomplete", "lesson_id": passage_id}), 200
         completed = True
         store_score = None
 
@@ -195,7 +195,7 @@ def complete_lesson_part():
                                       completed=completed, score_pct=store_score):
         return jsonify({"error": "Could not save lesson progress"}), 500
 
-    # Topic-book parts (passage_id like "AML_1_1") have no vocab and don't feed the HSK
+    # Topic-book parts (lesson_id like "AML_1_1") have no vocab and don't feed the HSK
     # level, so skip word mastery and the level recompute for them.
     is_hsk_passage = bool(re.match(r'^H\d', passage_id or ""))
 
@@ -207,7 +207,7 @@ def complete_lesson_part():
     new_level = recompute_user_level(current_user.id) if is_hsk_passage else None
     if new_level:
         current_user.level = new_level
-    return jsonify({"status": "success", "passage_id": passage_id,
+    return jsonify({"status": "success", "lesson_id": passage_id,
                     "score_pct": score_pct, "mastered_words": mastered, "level": new_level})
 
 @lesson_bp.route('/milestone', methods=['GET'])
@@ -220,9 +220,9 @@ def get_lesson_milestone():
     and a learner who finished a part before the milestone shipped sees 6/6 with
     no stored rows. See entity/user_lesson_milestone/service.py.
     """
-    passage_id = request.args.get('passage_id')
+    passage_id = request.args.get('lesson_id')
     if not passage_id:
-        return jsonify({"error": "passage_id is required"}), 400
+        return jsonify({"error": "lesson_id is required"}), 400
 
     return jsonify(get_milestone(current_user.id, passage_id))
 
@@ -238,9 +238,9 @@ def post_lesson_milestone():
     learner had not actually passed.
     """
     data = request.get_json(silent=True) or {}
-    passage_id = data.get('passage_id')
+    passage_id = data.get('lesson_id')
     if not passage_id:
-        return jsonify({"error": "passage_id is required"}), 400
+        return jsonify({"error": "lesson_id is required"}), 400
 
     try:
         step = int(data.get('step'))
@@ -264,7 +264,7 @@ def post_lesson_milestone():
 def get_passage_detail(passage_id):
     if is_number_part(passage_id):
         return jsonify({"passage": {
-            "passage_id": NUMBER_PART_ID,
+            "lesson_id": NUMBER_PART_ID,
             "hsk_level": "HSK1",
             "lines": [],
             "title": "Number",
@@ -277,7 +277,7 @@ def get_passage_detail(passage_id):
 @lesson_bp.route('/vocab/<passage_id>', methods=['GET'])
 def get_passage_vocab_api(passage_id):
     if is_number_part(passage_id):
-        return jsonify({"passage_id": passage_id, "vocab": number_vocab_rows()})
+        return jsonify({"lesson_id": passage_id, "vocab": number_vocab_rows()})
     vocab = get_passage_vocab(passage_id)
 
     # Book-cover lessons have no curated vocab, so fold in the current user's
@@ -290,7 +290,7 @@ def get_passage_vocab_api(passage_id):
                 vocab.append(row)
         vocab.sort(key=lambda r: r["cn"])
 
-    return jsonify({"passage_id": passage_id, "vocab": vocab})
+    return jsonify({"lesson_id": passage_id, "vocab": vocab})
 
 @lesson_bp.route('/grammar/<passage_id>', methods=['GET'])
 def get_passage_grammar(passage_id):
@@ -309,12 +309,12 @@ def get_passage_grammar(passage_id):
 @login_required
 def start_session():
     data = request.json
-    passage_id = data.get("passage_id")
-    passage_ids = data.get("passage_ids") or []
+    passage_id = data.get("lesson_id")
+    passage_ids = data.get("lesson_ids") or []
     if passage_id and not passage_ids:
         passage_ids = [passage_id]
     if not isinstance(passage_ids, list) or not passage_ids:
-        return jsonify({"error": "passage_id or passage_ids is required"}), 400
+        return jsonify({"error": "lesson_id or lesson_ids is required"}), 400
 
     mode = "master" if data.get("mode") == "master" else "part"
     tasks = build_lesson_tasks(passage_ids, mode, lang=get_current_lang())
@@ -331,7 +331,7 @@ def start_session():
 def submit_lesson():
     data = request.json
     session_id = data.get("session_id")
-    passage_id = data.get("passage_id")
+    passage_id = data.get("lesson_id")
     line_id = data.get("line_id")
     mode_str = data.get("type")
     mode_map = {'meaning': 1, 'typing': 2, 'type': 2, 'reorder': 3, 'listening': 4, 'listen': 4}

@@ -31,11 +31,11 @@ def db():
     LessonLine.__table__.create(engine)
     with engine.begin() as connection:  # the production unique index
         connection.execute(text(
-            "CREATE UNIQUE INDEX idx_lesson_lines_passage_line ON lesson_lines(passage_id, line_id)"
+            "CREATE UNIQUE INDEX idx_lesson_lines_passage_line ON lesson_lines(lesson_id, line_id)"
         ))
     with patch.object(service, "SessionLocal", scoped_session(sessionmaker(bind=engine))):
         service.create_passage({
-            "passage_id": "H1_1_1",
+            "lesson_id": "H1_1_1",
             "hsk_level": "HSK1",
             "lines": [
                 {"line_id": 1, "content": "你好！", "audio_key": "H1_1_1_1", "tokens": ["你", "好", "！"], "flag": 0},
@@ -124,7 +124,7 @@ def test_replacing_lines_with_a_repeated_number_is_a_conflict(db):
 
 def test_creating_a_passage_with_a_repeated_number_is_a_conflict(db):
     with pytest.raises(PassageServiceError, match="more than once"):
-        db.create_passage({"passage_id": "H1_1_2", "lines": [{"line_id": 3}, {"line_id": 3}]})
+        db.create_passage({"lesson_id": "H1_1_2", "lines": [{"line_id": 3}, {"line_id": 3}]})
 
 
 # ---------------------------------------------------------------------------
@@ -149,13 +149,13 @@ def test_update_passage_rejects_a_long_title(db):
 
 def test_search_matches_part_of_the_id_literally_in_any_case(db):
     for passage_id in ("H1_10_1", "H1x1_1", "AML_1_1"):
-        db.create_passage({"passage_id": passage_id})
+        db.create_passage({"lesson_id": passage_id})
 
-    assert [p["passage_id"] for p in db.list_passages(q="h1_1")["items"]] == ["H1_10_1", "H1_1_1"]
+    assert [p["lesson_id"] for p in db.list_passages(q="h1_1")["items"]] == ["H1_10_1", "H1_1_1"]
 
 
 def test_book_code_filters_the_list(db):
-    db.create_passage({"passage_id": "AML_1_1"})
+    db.create_passage({"lesson_id": "AML_1_1"})
     session = db.SessionLocal()
     session.get(LessonPassage, "AML_1_1").book_code = "AML"
     session.commit()
@@ -164,7 +164,7 @@ def test_book_code_filters_the_list(db):
     result = db.list_passages(book_code="AML")
 
     assert result["total"] == 1
-    assert result["items"][0]["passage_id"] == "AML_1_1"
+    assert result["items"][0]["lesson_id"] == "AML_1_1"
 
 
 # ---------------------------------------------------------------------------

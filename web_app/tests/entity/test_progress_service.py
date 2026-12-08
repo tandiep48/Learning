@@ -72,7 +72,7 @@ def test_get_recent_learning_returns_dict_when_found():
          patch.object(service, "ProgressRepository", return_value=repo):
         result = service.get_recent_learning(1)
 
-    assert result == {"passage_id": "H1_1_1", "updated_at": when.isoformat()}
+    assert result == {"lesson_id": "H1_1_1", "updated_at": when.isoformat()}
 
 
 def test_get_recent_learning_returns_none_when_not_found():

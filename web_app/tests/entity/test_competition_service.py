@@ -92,7 +92,7 @@ def test_get_competition_room_by_code_shapes_row():
         result = service.get_competition_room_by_code("abc123")
 
     assert result["room_code"] == "ABC123"
-    assert result["passage_ids"] == ["H1_1_1"]
+    assert result["lesson_ids"] == ["H1_1_1"]
     assert result["created_at"] == "2026-08-01T00:00:00"
 
 
@@ -419,7 +419,7 @@ def test_add_competition_chat_message_error_rolls_back():
 def test_prepare_room_settings_book_defers_source_count_without_touching_vocab():
     with patch.object(service, "resolve_room_words") as resolve:
         settings, error = service.prepare_room_settings({
-            "level": 1, "passage_ids": ["GCS_1_1"], "category": "book",
+            "level": 1, "lesson_ids": ["GCS_1_1"], "category": "book",
             "activity_type": ["typing"],
         })
 
@@ -433,7 +433,7 @@ def test_prepare_room_settings_book_defers_source_count_without_touching_vocab()
 
 def test_prepare_room_settings_book_rejects_lesson_only_types():
     settings, error = service.prepare_room_settings({
-        "level": 1, "passage_ids": ["GCS_1_1"], "category": "book",
+        "level": 1, "lesson_ids": ["GCS_1_1"], "category": "book",
         "activity_type": ["reorder"],
     })
 
@@ -496,21 +496,21 @@ def test_start_competition_session_room_not_found():
 
 
 def test_start_competition_session_not_host():
-    room = {"id": 1, "host_user_id": 42, "status": "waiting", "passage_ids": ["H1_1_1"]}
+    room = {"id": 1, "host_user_id": 42, "status": "waiting", "lesson_ids": ["H1_1_1"]}
     with patch.object(service, "get_competition_room_by_code", return_value=room):
         result, error = service.start_competition_session("ABC123", 99)
     assert (result, error) == (None, "Only the host can start")
 
 
 def test_start_competition_session_already_running():
-    room = {"id": 1, "host_user_id": 42, "status": "running", "passage_ids": ["H1_1_1"]}
+    room = {"id": 1, "host_user_id": 42, "status": "running", "lesson_ids": ["H1_1_1"]}
     with patch.object(service, "get_competition_room_by_code", return_value=room):
         result, error = service.start_competition_session("ABC123", 42)
     assert (result, error) == (None, "Room is already running")
 
 
 def test_start_competition_session_no_lessons():
-    room = {"id": 1, "host_user_id": 42, "status": "waiting", "passage_ids": []}
+    room = {"id": 1, "host_user_id": 42, "status": "waiting", "lesson_ids": []}
     with patch.object(service, "get_competition_room_by_code", return_value=room):
         result, error = service.start_competition_session("ABC123", 42)
     assert (result, error) == (None, "No lessons selected")
@@ -522,7 +522,7 @@ def test_start_competition_session_success():
     repo.insert_session.return_value = 7
     room = {
         "id": 1, "host_user_id": 42, "status": "waiting",
-        "passage_ids": ["H1_1_1"], "section_timeout_minutes": 15,
+        "lesson_ids": ["H1_1_1"], "section_timeout_minutes": 15,
     }
 
     with patch.object(service, "SessionLocal", session_local), \
@@ -543,7 +543,7 @@ def test_start_competition_session_success():
 def test_start_competition_session_book_rejects_an_empty_shared_pool():
     room = {
         "id": 1, "host_user_id": 42, "status": "waiting", "category": "book",
-        "passage_ids": ["GCS_1_1"], "section_timeout_minutes": 15,
+        "lesson_ids": ["GCS_1_1"], "section_timeout_minutes": 15,
     }
 
     with patch.object(service, "get_competition_room_by_code", return_value=room), \
@@ -560,7 +560,7 @@ def test_start_competition_session_book_starts_when_the_pool_is_not_empty():
     repo.insert_session.return_value = 7
     room = {
         "id": 1, "host_user_id": 42, "status": "waiting", "category": "book",
-        "passage_ids": ["GCS_1_1"], "section_timeout_minutes": 15,
+        "lesson_ids": ["GCS_1_1"], "section_timeout_minutes": 15,
     }
 
     with patch.object(service, "SessionLocal", session_local), \
@@ -582,7 +582,7 @@ def test_start_competition_session_error_rolls_back():
     repo.update_room_status.side_effect = RuntimeError("boom")
     room = {
         "id": 1, "host_user_id": 42, "status": "waiting",
-        "passage_ids": ["H1_1_1"], "section_timeout_minutes": 15,
+        "lesson_ids": ["H1_1_1"], "section_timeout_minutes": 15,
     }
 
     with patch.object(service, "SessionLocal", session_local), \

@@ -34,13 +34,14 @@ class FakeLine:
 
 class FakePassage:
     def __init__(self, passage_id="H1_1_1", hsk_level="HSK1", book_code=None, lines=None):
+        self.lesson_id = passage_id
         self.passage_id = passage_id
         self.hsk_level = hsk_level
         self.book_code = book_code
         self.lines = lines or []
 
     def to_dict(self, include_lines=False):
-        data = {"passage_id": self.passage_id, "hsk_level": self.hsk_level, "book_code": self.book_code}
+        data = {"lesson_id": self.lesson_id, "hsk_level": self.hsk_level, "book_code": self.book_code}
         if include_lines:
             data["lines"] = list(self.lines)
         return data
@@ -63,8 +64,8 @@ def test_get_passages_summary_picks_title_by_lang():
         result_en = service.get_passages_summary("HSK1", lang="en")
 
     assert result_en == [
-        {"passage_id": "H1_1_1", "hsk_level": "HSK1", "line_count": 3, "title": "Greetings"},
-        {"passage_id": "H1_1_2", "hsk_level": "HSK1", "line_count": 2, "title": "Gia đình"},
+        {"lesson_id": "H1_1_1", "hsk_level": "HSK1", "line_count": 3, "title": "Greetings"},
+        {"lesson_id": "H1_1_2", "hsk_level": "HSK1", "line_count": 2, "title": "Gia đình"},
     ]
     repo.get_summary.assert_called_once_with("HSK1")
     session_local.remove.assert_called_once()
@@ -108,7 +109,7 @@ def test_get_passage_content_shapes_lines():
          patch.object(service, "PassageRepository", return_value=repo):
         result = service.get_passage_content("H1_1_1")
 
-    assert result["passage_id"] == "H1_1_1"
+    assert result["lesson_id"] == "H1_1_1"
     assert result["lines"][0] == {
         "line_id": 1, "speaker": "A", "content": "你好", "pinyin": "ni3 hao3",
         "audio_key": "a.mp3", "translations": {"en": "Hello", "vi": "Xin chào"},
@@ -149,7 +150,7 @@ def test_create_passage_rejects_invalid_hsk_level_before_touching_db():
     session, session_local = _mock_session()
     with patch.object(service, "SessionLocal", session_local):
         with pytest.raises(PassageServiceError):
-            service.create_passage({"passage_id": "H1_1_1", "hsk_level": "HSK9"})
+            service.create_passage({"lesson_id": "H1_1_1", "hsk_level": "HSK9"})
 
     session_local.assert_not_called()
 
@@ -159,7 +160,7 @@ def test_create_passage_rejects_wrong_type_line_field_before_touching_db():
     with patch.object(service, "SessionLocal", session_local):
         with pytest.raises(PassageServiceError):
             service.create_passage({
-                "passage_id": "H1_1_1",
+                "lesson_id": "H1_1_1",
                 "lines": [{"line_id": 1, "speaker": {"not": "a string"}}],
             })
 
@@ -174,9 +175,9 @@ def test_create_passage_success():
 
     with patch.object(service, "SessionLocal", session_local), \
          patch.object(service, "PassageRepository", return_value=repo):
-        result = service.create_passage({"passage_id": "H1_1_1", "hsk_level": "HSK1"})
+        result = service.create_passage({"lesson_id": "H1_1_1", "hsk_level": "HSK1"})
 
-    assert result["passage_id"] == "H1_1_1"
+    assert result["lesson_id"] == "H1_1_1"
     session.commit.assert_called_once()
 
 

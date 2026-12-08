@@ -28,7 +28,7 @@ from entity.database import Base
 
 
 class VocabRecord(Base):
-    __tablename__ = "vocab_records"
+    __tablename__ = "vocab_trainer_record"
 
     # DB generates the id (schema: DEFAULT uuid_generate_v4()).
     id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("uuid_generate_v4()"))
@@ -51,7 +51,7 @@ class LessonRecord(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(BigInteger)
     session_id = Column(BigInteger)
-    passage_id = Column(String(255))
+    lesson_id = Column(String(255))
     line_id = Column(Integer)
     mode = Column(SmallInteger)
     game_info = Column(Text)

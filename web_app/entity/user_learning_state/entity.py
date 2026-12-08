@@ -13,5 +13,5 @@ class UserLearningState(Base):
     __tablename__ = "user_learning_state"
 
     user_id = Column(BigInteger, primary_key=True)
-    current_passage_id = Column(String, nullable=True)
+    current_lesson_id = Column(String, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=True)

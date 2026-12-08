@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_vocab_source ON vocabulary(source);
 CREATE INDEX IF NOT EXISTS idx_vocab_hsk ON vocabulary(hsk_level);
 
 CREATE TABLE IF NOT EXISTS lesson_passages (
-    passage_id VARCHAR(100) PRIMARY KEY,
+    lesson_id VARCHAR(100) PRIMARY KEY,
     hsk_level VARCHAR(10),
     content JSONB
 );
@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS idx_passages_hsk ON lesson_passages(hsk_level);
 -- Individual dialogue lines for a passage (used by the lesson trainer).
 CREATE TABLE IF NOT EXISTS lesson_lines (
     id             SERIAL PRIMARY KEY,
-    passage_id     VARCHAR(100) REFERENCES lesson_passages(passage_id) ON DELETE CASCADE,
+    lesson_id     VARCHAR(100) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
     line_id        INTEGER,
     speaker        VARCHAR(50),
     content        TEXT,
@@ -41,14 +41,14 @@ CREATE TABLE IF NOT EXISTS lesson_lines (
     tokens         JSONB
 );
 
--- line_id restarts at 1 within each passage, so (passage_id, line_id) is the unique key.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_lesson_lines_passage_line ON lesson_lines(passage_id, line_id);
+-- line_id restarts at 1 within each passage, so (lesson_id, line_id) is the unique key.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lesson_lines_passage_line ON lesson_lines(lesson_id, line_id);
 
-CREATE TABLE IF NOT EXISTS passage_vocabulary (
-    passage_id VARCHAR(100),
+CREATE TABLE IF NOT EXISTS lesson_vocab_info (
+    lesson_id VARCHAR(100),
     cn VARCHAR(100),
-    PRIMARY KEY (passage_id, cn),
-    CONSTRAINT fk_passage FOREIGN KEY (passage_id) REFERENCES lesson_passages(passage_id) ON DELETE CASCADE,
+    PRIMARY KEY (lesson_id, cn),
+    CONSTRAINT fk_passage FOREIGN KEY (lesson_id) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
     CONSTRAINT fk_pv_vocab FOREIGN KEY (cn) REFERENCES vocabulary(cn) ON DELETE CASCADE
 );
 
@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS lesson_records (
     id SERIAL PRIMARY KEY,
     user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
     session_id BIGINT,
-    passage_id VARCHAR(255),
+    lesson_id VARCHAR(255),
     line_id INTEGER,
     mode SMALLINT,
     game_info TEXT,
@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS lesson_records (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS vocab_records (
+CREATE TABLE IF NOT EXISTS vocab_trainer_record (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
     session_id BIGINT NOT NULL,
@@ -134,12 +134,12 @@ CREATE TABLE IF NOT EXISTS vocab_records (
     updated_at TIMESTAMP WITH TIME ZONE    -- time after a user answers the question
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_learning_userid ON vocab_records(user_id);
-CREATE INDEX IF NOT EXISTS idx_user_learning_session ON vocab_records(session_id);
-CREATE INDEX IF NOT EXISTS idx_user_learning_user_word ON vocab_records(user_id, word);
-CREATE INDEX IF NOT EXISTS idx_vocab_records_user_word_updated ON vocab_records(user_id, word, updated_at);
+CREATE INDEX IF NOT EXISTS idx_user_learning_userid ON vocab_trainer_record(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_learning_session ON vocab_trainer_record(session_id);
+CREATE INDEX IF NOT EXISTS idx_user_learning_user_word ON vocab_trainer_record(user_id, word);
+CREATE INDEX IF NOT EXISTS idx_vocab_records_user_word_updated ON vocab_trainer_record(user_id, word, updated_at);
 -- Speeds up mastery lookup for recommendations (filters user_id + round_num + mode)
-CREATE INDEX IF NOT EXISTS idx_vocab_records_user_round_mode ON vocab_records(user_id, round_num, mode);
+CREATE INDEX IF NOT EXISTS idx_vocab_records_user_round_mode ON vocab_trainer_record(user_id, round_num, mode);
 
 CREATE TABLE IF NOT EXISTS practice_record (
     id SERIAL PRIMARY KEY,
@@ -248,16 +248,16 @@ ADD COLUMN IF NOT EXISTS hanzi_font TEXT DEFAULT 'Noto Sans';
 
 CREATE TABLE IF NOT EXISTS user_learning_state (
     user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    current_passage_id VARCHAR(255) NOT NULL,
+    current_lesson_id VARCHAR(255) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS user_lesson_part_progress (
     user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
-    passage_id VARCHAR(255) NOT NULL,
+    lesson_id VARCHAR(255) NOT NULL,
     lesson_trainer_completed_at TIMESTAMP WITH TIME ZONE,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, passage_id)
+    PRIMARY KEY (user_id, lesson_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_lesson_part_progress_user
@@ -278,10 +278,10 @@ ON user_lesson_part_progress(user_id);
 -- table needs: every read is "all steps for this (user, passage)", a prefix scan.
 CREATE TABLE IF NOT EXISTS user_lesson_milestone (
     user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
-    passage_id VARCHAR(255) NOT NULL,
+    lesson_id VARCHAR(255) NOT NULL,
     step SMALLINT NOT NULL,
     completed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, passage_id, step),
+    PRIMARY KEY (user_id, lesson_id, step),
     CONSTRAINT user_lesson_milestone_step_range CHECK (step BETWEEN 1 AND 6)
 );
 
@@ -291,14 +291,14 @@ CREATE TABLE IF NOT EXISTS user_lesson_milestone (
 -- passage word summary for book lessons.
 CREATE TABLE IF NOT EXISTS user_saved_word (
     user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
-    passage_id VARCHAR(100) REFERENCES lesson_passages(passage_id) ON DELETE CASCADE,
+    lesson_id VARCHAR(100) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
     cn VARCHAR(100) REFERENCES vocabulary(cn) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, passage_id, cn)
+    PRIMARY KEY (user_id, lesson_id, cn)
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_saved_word_user_passage
-ON user_saved_word(user_id, passage_id);
+ON user_saved_word(user_id, lesson_id);
 
 -- ==========================================
 -- Learn Together / Competitive Mode
@@ -312,7 +312,7 @@ CREATE TABLE IF NOT EXISTS competition_rooms (
     level SMALLINT NOT NULL,
     lesson INTEGER,
     progress VARCHAR(30),
-    passage_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    lesson_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     word_count INTEGER NOT NULL DEFAULT 0,
     max_users SMALLINT NOT NULL DEFAULT 8,
     section_timeout_minutes SMALLINT NOT NULL DEFAULT 15,
@@ -479,7 +479,7 @@ ALTER TABLE user_lesson_part_progress ADD COLUMN IF NOT EXISTS score_pct SMALLIN
 
 -- Learn Together pivoted from exam sections to a vocabulary competition: rooms now
 -- carry the selected passages (HSK + lessons + parts) instead of a single lesson.
-ALTER TABLE competition_rooms ADD COLUMN IF NOT EXISTS passage_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE competition_rooms ADD COLUMN IF NOT EXISTS lesson_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE competition_rooms ADD COLUMN IF NOT EXISTS word_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE competition_rooms ALTER COLUMN lesson DROP NOT NULL;
 ALTER TABLE competition_rooms ALTER COLUMN progress DROP NOT NULL;
@@ -498,7 +498,7 @@ ALTER TABLE competition_sessions ADD COLUMN IF NOT EXISTS lesson_tasks JSONB;
 
 -- Topic "book" lessons (cover-book import) reuse lesson_passages/lesson_lines. book_code
 -- tags a passage as belonging to a book (e.g. 'AML'); NULL for regular HSK passages. The
--- passage_id already encodes {CODE}_{lesson}_{part}, so this is just a fast, explicit filter.
+-- lesson_id already encodes {CODE}_{lesson}_{part}, so this is just a fast, explicit filter.
 ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS book_code VARCHAR(20);
 CREATE INDEX IF NOT EXISTS idx_passages_book ON lesson_passages(book_code);
 

@@ -17,11 +17,11 @@ from entity.database import Base
 
 
 class PassageVocabulary(Base):
-    __tablename__ = "passage_vocabulary"
+    __tablename__ = "lesson_vocab_info"
 
-    passage_id = Column(
+    lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.passage_id", ondelete="CASCADE"),
+        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
         primary_key=True,
     )
     cn = Column(
@@ -33,9 +33,9 @@ class PassageVocabulary(Base):
     def to_dict(self) -> dict:
         """Serialize to a plain dict for JSON responses."""
         return {
-            "passage_id": self.passage_id,
+            "lesson_id": self.lesson_id,
             "cn": self.cn,
         }
 
     def __repr__(self) -> str:
-        return f"<PassageVocabulary passage_id={self.passage_id!r} cn={self.cn!r}>"
+        return f"<PassageVocabulary lesson_id={self.lesson_id!r} cn={self.cn!r}>"

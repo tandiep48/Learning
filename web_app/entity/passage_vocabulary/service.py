@@ -62,7 +62,7 @@ def list_passage_vocab(passage_id: str) -> dict:
         repo = PassageVocabularyRepository(session)
         items = repo.list_vocab(passage_id)
         return {
-            "passage_id": passage_id,
+            "lesson_id": passage_id,
             "items": [v.to_dict() for v in items],
             "total": len(items),
         }
@@ -128,7 +128,7 @@ def add_passage_vocab(passage_id: str, cn: str) -> dict:
         session.commit()
         return {
             "message": f"'{cn}' linked to passage '{passage_id}'.",
-            "passage_id": passage_id,
+            "lesson_id": passage_id,
             "cn": cn,
         }
     except PassageVocabularyServiceError:

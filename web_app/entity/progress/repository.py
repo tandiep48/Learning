@@ -36,13 +36,13 @@ class ProgressRepository:
     def upsert_recent_learning(self, user_id, passage_id):
         stmt = pg_insert(UserLearningState).values(
             user_id=user_id,
-            current_passage_id=passage_id,
+            current_lesson_id=passage_id,
             updated_at=func.current_timestamp(),
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=[UserLearningState.user_id],
             set_={
-                "current_passage_id": stmt.excluded.current_passage_id,
+                "current_lesson_id": stmt.excluded.current_lesson_id,
                 "updated_at": func.current_timestamp(),
             },
         )
@@ -50,7 +50,7 @@ class ProgressRepository:
 
     def get_recent_learning_row(self, user_id):
         return self.session.execute(
-            select(UserLearningState.current_passage_id, UserLearningState.updated_at)
+            select(UserLearningState.current_lesson_id, UserLearningState.updated_at)
             .where(UserLearningState.user_id == user_id)
         ).first()
 
@@ -62,13 +62,13 @@ class ProgressRepository:
         tbl = UserLessonPartProgress
         stmt = pg_insert(tbl).values(
             user_id=user_id,
-            passage_id=passage_id,
+            lesson_id=passage_id,
             lesson_trainer_completed_at=(func.current_timestamp() if completed else None),
             score_pct=score_pct,
             updated_at=func.current_timestamp(),
         )
         stmt = stmt.on_conflict_do_update(
-            index_elements=[tbl.user_id, tbl.passage_id],
+            index_elements=[tbl.user_id, tbl.lesson_id],
             set_={
                 "lesson_trainer_completed_at": func.coalesce(
                     stmt.excluded.lesson_trainer_completed_at,
@@ -84,11 +84,11 @@ class ProgressRepository:
         self.session.execute(stmt)
 
     def get_user_lesson_part_progress(self, user_id):
-        """(passage_id, lesson_trainer_completed_at, score_pct) rows for every part the
+        """(lesson_id, lesson_trainer_completed_at, score_pct) rows for every part the
         user has touched."""
         return self.session.execute(
             select(
-                UserLessonPartProgress.passage_id,
+                UserLessonPartProgress.lesson_id,
                 UserLessonPartProgress.lesson_trainer_completed_at,
                 UserLessonPartProgress.score_pct,
             ).where(UserLessonPartProgress.user_id == user_id)
@@ -97,7 +97,7 @@ class ProgressRepository:
     def get_completed_passage_ids(self, user_id):
         return {
             pid for (pid,) in self.session.execute(
-                select(UserLessonPartProgress.passage_id).where(
+                select(UserLessonPartProgress.lesson_id).where(
                     UserLessonPartProgress.user_id == user_id,
                     UserLessonPartProgress.lesson_trainer_completed_at.isnot(None),
                 )
@@ -105,23 +105,23 @@ class ProgressRepository:
         }
 
     # ------------------------------------------------------------------
-    # Lesson/book browsing (lesson_passage, books, passage_vocabulary)
+    # Lesson/book browsing (lesson_passages, books, lesson_vocab_info)
     # ------------------------------------------------------------------
 
     def get_passage_vocab_rows(self, hsk_level):
-        """(passage_id, cn) rows for every passage/word pair at a given HSK level."""
+        """(lesson_id, cn) rows for every passage/word pair at a given HSK level."""
         return self.session.execute(
-            select(LessonPassage.passage_id, PassageVocabulary.cn)
+            select(LessonPassage.lesson_id, PassageVocabulary.cn)
             .select_from(LessonPassage)
-            .outerjoin(PassageVocabulary, PassageVocabulary.passage_id == LessonPassage.passage_id)
+            .outerjoin(PassageVocabulary, PassageVocabulary.lesson_id == LessonPassage.lesson_id)
             .where(LessonPassage.hsk_level == hsk_level)
-            .order_by(LessonPassage.passage_id, PassageVocabulary.cn)
+            .order_by(LessonPassage.lesson_id, PassageVocabulary.cn)
         ).all()
 
     def get_book_passage_rows(self):
-        """(passage_id, book_code) rows for every passage that belongs to a topic book."""
+        """(lesson_id, book_code) rows for every passage that belongs to a topic book."""
         return self.session.execute(
-            select(LessonPassage.passage_id, LessonPassage.book_code)
+            select(LessonPassage.lesson_id, LessonPassage.book_code)
             .where(LessonPassage.book_code.isnot(None))
         ).all()
 
@@ -132,7 +132,7 @@ class ProgressRepository:
 
     def get_book_passages_with_titles(self, book_code):
         return self.session.execute(
-            select(LessonPassage.passage_id, LessonPassage.title_en, LessonPassage.title_vn)
+            select(LessonPassage.lesson_id, LessonPassage.title_en, LessonPassage.title_vn)
             .where(LessonPassage.book_code == book_code)
         ).all()
 
@@ -140,14 +140,14 @@ class ProgressRepository:
         return self.session.get(Book, book_code)
 
     # ------------------------------------------------------------------
-    # Vocab-mastery write-back (passage_vocabulary -> vocab_records)
+    # Vocab-mastery write-back (lesson_vocab_info -> vocab_trainer_record)
     # ------------------------------------------------------------------
 
     def get_passage_vocab_words(self, passage_id):
         return [
             r[0]
             for r in self.session.execute(
-                select(PassageVocabulary.cn).where(PassageVocabulary.passage_id == passage_id)
+                select(PassageVocabulary.cn).where(PassageVocabulary.lesson_id == passage_id)
             ).all()
             if r[0]
         ]
