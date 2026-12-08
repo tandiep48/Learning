@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session
 
 from entity.passage.entity import LessonPassage
 from entity.passage.repository import PassageRepository
+from entity.lesson_line.entity import LessonLine
+from entity.passage_vocabulary.entity import PassageVocabulary
+from entity.progress.repository import ProgressRepository
+from entity.validation import hsk_level_variants
 
 
 def _sqlite_session() -> Session:
@@ -23,12 +27,12 @@ def test_prefix_matches_only_its_lesson_not_sibling_lessons():
     try:
         session.add_all(
             [
-                LessonPassage(passage_id="H1_2_1"),
-                LessonPassage(passage_id="H1_2_2"),
+                LessonPassage(lesson_id="H1_2_1"),
+                LessonPassage(lesson_id="H1_2_2"),
                 # Sibling lessons the unescaped "_" wildcard used to swallow.
-                LessonPassage(passage_id="H1_20_1"),
-                LessonPassage(passage_id="H1_21_1"),
-                LessonPassage(passage_id="H1_1_1"),
+                LessonPassage(lesson_id="H1_20_1"),
+                LessonPassage(lesson_id="H1_21_1"),
+                LessonPassage(lesson_id="H1_1_1"),
             ]
         )
         session.commit()
@@ -38,3 +42,50 @@ def test_prefix_matches_only_its_lesson_not_sibling_lessons():
         session.close()
 
     assert ids == ["H1_2_1", "H1_2_2"]
+
+
+def test_hsk_level_variants_handles_both_hsk_and_h_prefixes():
+    assert hsk_level_variants("HSK1") == ["HSK1", "H1"]
+    assert hsk_level_variants("h1") == ["HSK1", "H1"]
+    assert hsk_level_variants("7") == ["HSK7", "H7"]
+    assert hsk_level_variants("") == []
+
+
+def test_passage_and_picker_vocab_queries_match_both_hsk_and_h_levels():
+    engine = create_engine("sqlite://")
+    LessonPassage.__table__.create(engine)
+    LessonLine.__table__.create(engine)
+    # Create lesson_vocab_info directly without FK constraints for lightweight SQLite test.
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TABLE lesson_vocab_info (lesson_id VARCHAR(100), cn VARCHAR(100), PRIMARY KEY (lesson_id, cn))"
+        )
+    session = Session(engine)
+    try:
+        session.add_all([
+            LessonPassage(lesson_id="H1_2_1", hsk_level="HSK1"),
+            LessonPassage(lesson_id="H1_16_1", hsk_level="H1"),
+            LessonPassage(lesson_id="H7_1_1", hsk_level="H7"),
+            PassageVocabulary(lesson_id="H1_2_1", cn="你"),
+            PassageVocabulary(lesson_id="H1_16_1", cn="早饭"),
+            PassageVocabulary(lesson_id="H7_1_1", cn="高瞻远瞩"),
+        ])
+        session.commit()
+
+        p_repo = PassageRepository(session)
+        assert [r[0] for r in p_repo.get_summary("HSK1")] == ["H1_16_1", "H1_2_1"]
+        assert [r[0] for r in p_repo.get_summary("H1")] == ["H1_16_1", "H1_2_1"]
+        assert [r[0] for r in p_repo.get_summary("HSK7")] == ["H7_1_1"]
+
+        items, total = p_repo.get_all(hsk_level="HSK1")
+        assert total == 2
+        assert {p.lesson_id for p in items} == {"H1_2_1", "H1_16_1"}
+
+        prog_repo = ProgressRepository(session)
+        assert prog_repo.get_passage_vocab_rows("HSK1") == [
+            ("H1_16_1", "早饭"),
+            ("H1_2_1", "你"),
+        ]
+        assert prog_repo.get_passage_vocab_rows("HSK7") == [("H7_1_1", "高瞻远瞩")]
+    finally:
+        session.close()

@@ -55,7 +55,13 @@ app.secret_key = os.getenv('FLASK_SECRET_KEY', secrets.token_hex(32))
 # fetch(credentials: "include"). localhost:3000 and localhost:5000 are
 # same-site (same scheme+host, different port only), so the cookie's default
 # SameSite=Lax still flows across them without needing SameSite=None.
-CORS(app, supports_credentials=True, origins=[os.getenv('FRONTEND_ORIGIN', 'http://localhost:3000')])
+# FRONTEND_ORIGIN may hold several comma-separated origins (e.g. Next.js on
+# :3000 and Flutter web on :5001 during manual testing).
+CORS(
+    app,
+    supports_credentials=True,
+    origins=[o.strip() for o in os.getenv('FRONTEND_ORIGIN', 'http://localhost:3000').split(',') if o.strip()],
+)
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode=os.getenv("SOCKETIO_ASYNC_MODE", "threading"))
 
 # Per-client rate limits (default budget for every route, tighter ones on auth/heavy routes).

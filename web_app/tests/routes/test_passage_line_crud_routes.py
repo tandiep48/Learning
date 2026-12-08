@@ -23,7 +23,7 @@ def client(monkeypatch):
 
 
 LINE_DICT = {
-    "id": 1, "passage_id": "H1_1_1", "line_id": 1, "speaker": "A", "content": "你好",
+    "id": 1, "lesson_id": "H1_1_1", "line_id": 1, "speaker": "A", "content": "你好",
     "pinyin": "ni3 hao3", "audio_key": None, "translation_en": "Hello",
     "translation_vi": "Xin chào", "tokens": [],
 }

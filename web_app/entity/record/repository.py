@@ -207,7 +207,7 @@ class RecordRepository:
                 func.coalesce(func.sum(case((LessonRecord.is_correct, 1), else_=0)), 0).label("correct"),
                 cast(func.coalesce(func.sum(LessonRecord.response_time_ms), 0), BigInteger).label("time_ms"),
             )
-            .where(LessonRecord.user_id == user_id, LessonRecord.passage_id.in_(passage_ids))
+            .where(LessonRecord.user_id == user_id, LessonRecord.lesson_id.in_(passage_ids))
             .group_by(LessonRecord.mode)
             .order_by(LessonRecord.mode)
         ).all()
@@ -233,7 +233,7 @@ class RecordRepository:
         ))
 
     def insert_vocab_records_batch(self, user_id, session_id, records, updated_at):
-        """Bulk-insert several vocab_records rows in one round-trip.
+        """Bulk-insert several vocab_trainer_record rows in one round-trip.
 
         `records` items are already-normalized dicts with keys: mode, word,
         round_num, game_info, user_answer, is_correct, response_time_ms.
@@ -263,7 +263,7 @@ class RecordRepository:
         self.session.execute(insert(LessonRecord).values(
             user_id=user_id,
             session_id=str(session_id),
-            passage_id=passage_id,
+            lesson_id=passage_id,
             line_id=line_id,
             mode=mode,
             game_info=game_info,

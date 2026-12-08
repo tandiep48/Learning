@@ -27,9 +27,9 @@ class LessonLine(Base):
     __tablename__ = "lesson_lines"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    passage_id = Column(
+    lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.passage_id", ondelete="CASCADE"),
+        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
         nullable=False,
     )
     line_id = Column(Integer, nullable=True)
@@ -49,7 +49,7 @@ class LessonLine(Base):
         """Serialize to a plain dict for JSON responses."""
         return {
             "id": self.id,
-            "passage_id": self.passage_id,
+            "lesson_id": self.lesson_id,
             "line_id": self.line_id,
             "speaker": self.speaker,
             "content": self.content,
@@ -63,6 +63,6 @@ class LessonLine(Base):
 
     def __repr__(self) -> str:
         return (
-            f"<LessonLine id={self.id} passage={self.passage_id!r} "
+            f"<LessonLine id={self.id} lesson={self.lesson_id!r} "
             f"line_id={self.line_id}>"
         )

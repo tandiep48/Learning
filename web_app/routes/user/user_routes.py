@@ -157,14 +157,14 @@ def recent_learning_get():
 @login_required
 def recent_learning_set():
     data = request.get_json(silent=True) or {}
-    passage_id = data.get('passage_id')
+    passage_id = data.get('lesson_id')
     if not passage_id:
-        return jsonify({"error": "passage_id is required"}), 400
+        return jsonify({"error": "lesson_id is required"}), 400
 
     ok = set_recent_learning(current_user.id, passage_id)
     if not ok:
         return jsonify({"error": "Could not save recent learning"}), 500
-    return jsonify({"status": "success", "recent": {"passage_id": passage_id}})
+    return jsonify({"status": "success", "recent": {"lesson_id": passage_id}})
 
 
 @user_bp.route('/api/user/hanzi-font', methods=['GET'])
@@ -250,17 +250,17 @@ def dashboard_current_lesson():
     page_size = min(5, max(5, page_size))
 
     recent = get_recent_learning(current_user.id)
-    if not recent or not recent.get("passage_id"):
+    if not recent or not recent.get("lesson_id"):
         return jsonify({"has_recent": False, "recent": None})
 
-    parsed = parse_dashboard_passage_id(recent["passage_id"])
+    parsed = parse_dashboard_passage_id(recent["lesson_id"])
     if not parsed:
         return jsonify({"error": "Recent lesson has an unsupported passage id."}), 400
 
     lesson_prefix = f"{parsed['passage_prefix']}_{parsed['lesson']}_"
     passage_ids = get_lesson_passage_ids(lesson_prefix)
     if not passage_ids:
-        passage_ids = [recent["passage_id"]]
+        passage_ids = [recent["lesson_id"]]
 
     vocab_rows = []
     seen_words = set()
@@ -297,12 +297,12 @@ def dashboard_current_lesson():
         "has_recent": True,
         "recent": recent,
         "lesson": {
-            "passage_id": recent["passage_id"],
+            "lesson_id": recent["lesson_id"],
             "hsk_level": parsed["hsk_level"],
             "level": parsed["level"],
             "lesson": parsed["lesson"],
             "part": parsed["part"],
-            "passage_ids": passage_ids,
+            "lesson_ids": passage_ids,
             "updated_at": recent.get("updated_at"),
         },
         "vocab": {

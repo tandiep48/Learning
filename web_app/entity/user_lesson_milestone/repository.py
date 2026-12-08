@@ -27,7 +27,7 @@ class MilestoneRepository:
         rows = self.session.execute(
             select(UserLessonMilestone.step, UserLessonMilestone.completed_at).where(
                 UserLessonMilestone.user_id == user_id,
-                UserLessonMilestone.passage_id == passage_id,
+                UserLessonMilestone.lesson_id == passage_id,
             )
         ).all()
         return {int(step): completed_at for step, completed_at in rows}
@@ -40,7 +40,7 @@ class MilestoneRepository:
         """
         stmt = pg_insert(UserLessonMilestone).values(
             user_id=user_id,
-            passage_id=passage_id,
+            lesson_id=passage_id,
             step=step,
             # Set explicitly rather than leaning on the column DEFAULT, so the
             # write does not depend on the table being created with one.
@@ -49,7 +49,7 @@ class MilestoneRepository:
         stmt = stmt.on_conflict_do_nothing(
             index_elements=[
                 UserLessonMilestone.user_id,
-                UserLessonMilestone.passage_id,
+                UserLessonMilestone.lesson_id,
                 UserLessonMilestone.step,
             ]
         )
@@ -65,7 +65,7 @@ class MilestoneRepository:
         row = self.session.execute(
             select(UserLessonPartProgress.lesson_trainer_completed_at).where(
                 UserLessonPartProgress.user_id == user_id,
-                UserLessonPartProgress.passage_id == passage_id,
+                UserLessonPartProgress.lesson_id == passage_id,
             )
         ).first()
         return row[0] if row else None

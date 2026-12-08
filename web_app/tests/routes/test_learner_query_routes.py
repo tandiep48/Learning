@@ -133,7 +133,7 @@ def test_words_keeps_passage_vietnamese_meaning(client, monkeypatch):
         ),
     )
 
-    resp = client.post("/api/vocab/words", json={"passage_id": "HSK1_1_1"})
+    resp = client.post("/api/vocab/words", json={"lesson_id": "HSK1_1_1"})
     assert resp.status_code == 200
     words = resp.get_json()["words"]
     assert [w["word"] for w in words] == ["你好"]
@@ -179,7 +179,7 @@ def test_words_passage_row_wins_over_master_for_same_word(client, monkeypatch):
 
     monkeypatch.setattr(vocab_routes, "get_records_for_words", fake_records)
 
-    resp = client.post("/api/vocab/words", json={"passage_id": "HSK1_1_1", "words": ["你好"]})
+    resp = client.post("/api/vocab/words", json={"lesson_id": "HSK1_1_1", "words": ["你好"]})
     assert resp.status_code == 200
     words = resp.get_json()["words"]
     assert [w["word"] for w in words] == ["你好"]

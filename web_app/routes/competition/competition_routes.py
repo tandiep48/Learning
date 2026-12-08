@@ -42,7 +42,7 @@ def create_room():
             room_code,
             current_user.id,
             settings["level"],
-            settings["passage_ids"],
+            settings["lesson_ids"],
             settings["source_count"],
             settings["max_users"],
             settings["section_timeout_minutes"],
@@ -66,7 +66,7 @@ def book_passages():
     if not book_code:
         return jsonify({"passages": []})
     passages = get_user_saved_book_passages(current_user.id, book_code)
-    return jsonify({"passages": [{"passage_id": pid} for pid in passages]})
+    return jsonify({"passages": [{"lesson_id": pid} for pid in passages]})
 
 
 @competition_bp.route("/sessions/<int:session_id>/book-words", methods=["GET"])

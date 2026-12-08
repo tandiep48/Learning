@@ -42,7 +42,7 @@ class CompetitionRepository:
             .values(
                 room_code=room_code, host_user_id=host_user_id, category=category,
                 activity_type=activity_type,
-                level=level, passage_ids=list(passage_ids), word_count=word_count,
+                level=level, lesson_ids=list(passage_ids), word_count=word_count,
                 max_users=max_users, section_timeout_minutes=section_timeout_minutes,
                 status="waiting",
             )
@@ -56,7 +56,7 @@ class CompetitionRepository:
             .where(CompetitionRoom.id == room_id)
             .values(
                 category=category, activity_type=activity_type,
-                level=level, passage_ids=list(passage_ids),
+                level=level, lesson_ids=list(passage_ids),
                 word_count=word_count, max_users=max_users,
                 section_timeout_minutes=section_timeout_minutes,
                 updated_at=func.now(),
@@ -80,7 +80,7 @@ class CompetitionRepository:
         r = CompetitionRoom
         return self.session.execute(
             select(
-                r.id, r.room_code, r.host_user_id, r.level, r.passage_ids, r.word_count,
+                r.id, r.room_code, r.host_user_id, r.level, r.lesson_ids, r.word_count,
                 r.max_users, r.section_timeout_minutes, r.status, r.created_at, r.updated_at,
                 r.category, r.activity_type,
             )
@@ -237,9 +237,9 @@ class CompetitionRepository:
         ).first()
 
     def get_session_room_source(self, session_id):
-        """(passage_ids, category) of the room behind a session — the word-pool source."""
+        """(lesson_ids, category) of the room behind a session — the word-pool source."""
         return self.session.execute(
-            select(CompetitionRoom.passage_ids, CompetitionRoom.category)
+            select(CompetitionRoom.lesson_ids, CompetitionRoom.category)
             .select_from(CompetitionSession)
             .join(CompetitionRoom, CompetitionRoom.id == CompetitionSession.room_id)
             .where(CompetitionSession.id == session_id)

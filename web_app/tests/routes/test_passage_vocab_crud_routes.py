@@ -32,7 +32,7 @@ VOCAB_ITEM = {"cn": "你好", "pinyin": "ni3 hao3", "meaning_en": "Hello", "mean
 
 def test_list_passage_vocab_endpoint(client):
     with patch("routes.passage_vocab.passage_vocab_crud_routes.list_passage_vocab", return_value={
-        "passage_id": "H1_1_1", "items": [VOCAB_ITEM], "total": 1
+        "lesson_id": "H1_1_1", "items": [VOCAB_ITEM], "total": 1
     }) as mock_list:
         resp = client.get("/api/admin/passage/H1_1_1/vocabulary")
 
@@ -60,7 +60,7 @@ def test_list_passage_vocab_endpoint_passage_not_found(client):
 
 def test_add_passage_vocab_endpoint_success(client):
     with patch("routes.passage_vocab.passage_vocab_crud_routes.add_passage_vocab", return_value={
-        "message": "'你好' linked to passage 'H1_1_1'.", "passage_id": "H1_1_1", "cn": "你好"
+        "message": "'你好' linked to passage 'H1_1_1'.", "lesson_id": "H1_1_1", "cn": "你好"
     }) as mock_add:
         resp = client.post("/api/admin/passage/H1_1_1/vocabulary", json={"cn": "你好"})
 

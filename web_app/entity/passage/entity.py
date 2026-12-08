@@ -15,6 +15,7 @@ The lesson content lives in the related `lesson_lines` table
 """
 
 from sqlalchemy import Column, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from entity.database import Base
 
@@ -22,13 +23,14 @@ from entity.database import Base
 class LessonPassage(Base):
     __tablename__ = "lesson_passages"
 
-    passage_id = Column(String(100), primary_key=True)
+    lesson_id = Column(String(100), primary_key=True)
     hsk_level = Column(String(10), nullable=True)
     # Set for topic "book" lessons (e.g. "AML"); NULL for regular HSK passages.
     book_code = Column(String(20), nullable=True)
     # Lesson title, stored on the lesson's part-1 passage (localized).
     title_en = Column(String(255), nullable=True)
     title_vn = Column(String(255), nullable=True)
+    content = Column(JSONB, nullable=True)
 
     # One passage → many lines (cascade delete mirrors DB ON DELETE CASCADE)
     lines = relationship(
@@ -42,7 +44,7 @@ class LessonPassage(Base):
     def to_dict(self, include_lines: bool = False) -> dict:
         """Serialize to a plain dict for JSON responses."""
         data = {
-            "passage_id": self.passage_id,
+            "lesson_id": self.lesson_id,
             "hsk_level": self.hsk_level,
             "book_code": self.book_code,
             "title_en": self.title_en,
@@ -53,4 +55,4 @@ class LessonPassage(Base):
         return data
 
     def __repr__(self) -> str:
-        return f"<LessonPassage passage_id={self.passage_id!r} hsk={self.hsk_level!r}>"
+        return f"<LessonPassage lesson_id={self.lesson_id!r} hsk={self.hsk_level!r}>"

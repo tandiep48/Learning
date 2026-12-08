@@ -100,7 +100,7 @@ def get_milestone(user_id, passage_id):
     current_step = incomplete[0] if incomplete else TOTAL_STEPS + 1
 
     return {
-        "passage_id": passage_id,
+        "lesson_id": passage_id,
         "total_steps": TOTAL_STEPS,
         "current_step": current_step,
         "steps": steps,

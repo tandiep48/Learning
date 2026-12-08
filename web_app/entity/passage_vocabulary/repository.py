@@ -32,17 +32,17 @@ class PassageVocabularyRepository:
         return (
             self.session.query(Vocabulary)
             .join(PassageVocabulary, PassageVocabulary.cn == Vocabulary.cn)
-            .filter(PassageVocabulary.passage_id == passage_id)
+            .filter(PassageVocabulary.lesson_id == passage_id)
             .order_by(Vocabulary.cn)
             .all()
         )
 
     def exists(self, passage_id: str, cn: str) -> bool:
-        """Return True if the (passage_id, cn) link already exists."""
+        """Return True if the (lesson_id, cn) link already exists."""
         return (
             self.session.query(PassageVocabulary)
             .filter(
-                PassageVocabulary.passage_id == passage_id,
+                PassageVocabulary.lesson_id == passage_id,
                 PassageVocabulary.cn == cn,
             )
             .first()
@@ -54,8 +54,8 @@ class PassageVocabularyRepository:
     # ------------------------------------------------------------------
 
     def add(self, passage_id: str, cn: str) -> PassageVocabulary:
-        """Insert a new (passage_id, cn) link and return it."""
-        link = PassageVocabulary(passage_id=passage_id, cn=cn)
+        """Insert a new (lesson_id, cn) link and return it."""
+        link = PassageVocabulary(lesson_id=passage_id, cn=cn)
         self.session.add(link)
         self.session.flush()
         return link
@@ -66,7 +66,7 @@ class PassageVocabularyRepository:
 
     def remove(self, passage_id: str, cn: str) -> bool:
         """
-        Delete a (passage_id, cn) link.
+        Delete a (lesson_id, cn) link.
 
         Returns:
             True if a row was deleted, False if it did not exist.
@@ -74,7 +74,7 @@ class PassageVocabularyRepository:
         deleted = (
             self.session.query(PassageVocabulary)
             .filter(
-                PassageVocabulary.passage_id == passage_id,
+                PassageVocabulary.lesson_id == passage_id,
                 PassageVocabulary.cn == cn,
             )
             .delete(synchronize_session=False)

@@ -190,7 +190,7 @@ def add_saved_word(user_id: int, passage_id: str, cn: str) -> dict:
 
         repo.add(user_id, passage_id, cn)
         session.commit()
-        return {"message": f"'{cn}' saved.", "passage_id": passage_id, "cn": cn}
+        return {"message": f"'{cn}' saved.", "lesson_id": passage_id, "cn": cn}
     except UserSavedWordServiceError:
         session.rollback()
         raise

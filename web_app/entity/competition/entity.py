@@ -30,7 +30,7 @@ class CompetitionRoom(Base):
     level = Column(SmallInteger, nullable=False)
     lesson = Column(Integer, nullable=True)
     progress = Column(String(30), nullable=True)
-    passage_ids = Column(JSONB, nullable=False, default=list)
+    lesson_ids = Column(JSONB, nullable=False, default=list)
     word_count = Column(Integer, nullable=False, default=0)
     max_users = Column(SmallInteger, nullable=False, default=8)
     section_timeout_minutes = Column(SmallInteger, nullable=False, default=15)

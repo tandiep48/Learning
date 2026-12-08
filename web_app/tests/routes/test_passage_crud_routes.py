@@ -22,9 +22,9 @@ def client(monkeypatch):
         yield c
 
 
-PASSAGE_DICT = {"passage_id": "H1_1_1", "hsk_level": "HSK1", "book_code": None}
+PASSAGE_DICT = {"lesson_id": "H1_1_1", "hsk_level": "HSK1", "book_code": None}
 PASSAGE_WITH_LINES = {**PASSAGE_DICT, "lines": [
-    {"id": 1, "passage_id": "H1_1_1", "line_id": 1, "speaker": "A", "content": "你好",
+    {"id": 1, "lesson_id": "H1_1_1", "line_id": 1, "speaker": "A", "content": "你好",
      "pinyin": "ni3 hao3", "audio_key": None, "translation_en": "Hello",
      "translation_vi": "Xin chào", "tokens": []},
 ]}
@@ -43,7 +43,7 @@ def test_query_passages_endpoint(client):
     assert resp.status_code == 200
     body = resp.get_json()
     assert body["success"] is True
-    assert body["data"]["items"][0]["passage_id"] == "H1_1_1"
+    assert body["data"]["items"][0]["lesson_id"] == "H1_1_1"
     mock_list.assert_called_once_with(page=1, page_size=20, hsk_level="HSK1", book_code=None, q=None)
 
 
@@ -76,7 +76,7 @@ def test_get_passage_endpoint_found(client):
     assert resp.status_code == 200
     body = resp.get_json()
     assert body["success"] is True
-    assert body["data"]["passage_id"] == "H1_1_1"
+    assert body["data"]["lesson_id"] == "H1_1_1"
     assert len(body["data"]["lines"]) == 1
 
 
@@ -97,12 +97,12 @@ def test_get_passage_endpoint_not_found(client):
 
 def test_create_passage_endpoint_success(client):
     with patch("routes.passage.passage_crud_routes.create_passage", return_value=PASSAGE_WITH_LINES):
-        resp = client.post("/api/admin/passage", json={"passage_id": "H1_1_1"})
+        resp = client.post("/api/admin/passage", json={"lesson_id": "H1_1_1"})
 
     assert resp.status_code == 201
     body = resp.get_json()
     assert body["success"] is True
-    assert body["data"]["passage_id"] == "H1_1_1"
+    assert body["data"]["lesson_id"] == "H1_1_1"
 
 
 def test_create_passage_endpoint_rejects_non_json_body(client):
@@ -116,7 +116,7 @@ def test_create_passage_endpoint_rejects_non_json_body(client):
 def test_create_passage_endpoint_service_error(client):
     with patch("routes.passage.passage_crud_routes.create_passage",
                side_effect=PassageServiceError("Passage 'H1_1_1' already exists. Use PUT to update it.")):
-        resp = client.post("/api/admin/passage", json={"passage_id": "H1_1_1"})
+        resp = client.post("/api/admin/passage", json={"lesson_id": "H1_1_1"})
 
     assert resp.status_code == 400
     body = resp.get_json()

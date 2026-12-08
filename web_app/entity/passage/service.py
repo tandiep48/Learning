@@ -41,15 +41,15 @@ HSK_LEVELS = {f"HSK{n}" for n in range(1, 7)}
 
 def _validate_passage_id(passage_id) -> str:
     if passage_id is not None and not isinstance(passage_id, str):
-        raise PassageServiceError("Field 'passage_id' must be a string.")
+        raise PassageServiceError("Field 'lesson_id' must be a string.")
     pid = (passage_id or "").strip()
     if not pid:
-        raise PassageServiceError("Field 'passage_id' is required.")
+        raise PassageServiceError("Field 'lesson_id' is required.")
     if len(pid) > 100:
-        raise PassageServiceError("Field 'passage_id' must be 100 characters or fewer.")
+        raise PassageServiceError("Field 'lesson_id' must be 100 characters or fewer.")
     if not _PASSAGE_ID_PATTERN.match(pid):
         raise PassageServiceError(
-            "Field 'passage_id' may only contain letters, digits, underscores, and hyphens."
+            "Field 'lesson_id' may only contain letters, digits, underscores, and hyphens."
         )
     return pid
 
@@ -226,9 +226,9 @@ def create_passage(data: dict) -> dict:
     Raises:
         PassageServiceError(400): validation failure or duplicate.
     """
-    pid = _validate_passage_id(data.get("passage_id", ""))
+    pid = _validate_passage_id(data.get("lesson_id", ""))
     payload = _validate_passage_fields(data)
-    payload["passage_id"] = pid
+    payload["lesson_id"] = pid
 
     payload["lines"] = _validate_lines(data.get("lines", []))
 
@@ -307,7 +307,7 @@ def get_passages_summary(hsk_level: str | None = None, lang: str = "en") -> list
         rows = PassageRepository(session).get_summary(hsk_level)
         return [
             {
-                "passage_id": r[0],
+                "lesson_id": r[0],
                 "hsk_level": r[1],
                 "line_count": r[2],
                 "title": (r[4] or r[3]) if lang == "vi" else (r[3] or r[4]),
@@ -342,7 +342,7 @@ def get_passage_content(passage_id: str) -> dict | None:
             for line in passage.lines
         ]
         return {
-            "passage_id": passage.passage_id,
+            "lesson_id": passage.lesson_id,
             "hsk_level": passage.hsk_level,
             "book_code": passage.book_code,
             "lines": lines,

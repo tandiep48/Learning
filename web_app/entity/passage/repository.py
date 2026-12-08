@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from entity.passage.entity import LessonPassage
 from entity.lesson_line.entity import LessonLine
+from entity.validation import hsk_level_variants
 
 
 class PassageRepository:
@@ -52,18 +53,18 @@ class PassageRepository:
         """
         query = self.session.query(LessonPassage)
         if hsk_level:
-            query = query.filter(LessonPassage.hsk_level == hsk_level)
+            query = query.filter(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
         if book_code:
             query = query.filter(LessonPassage.book_code == book_code)
         if q:
             # autoescape keeps the underscores in ids from acting as wildcards.
             query = query.filter(
-                func.lower(LessonPassage.passage_id).contains(q.lower(), autoescape=True)
+                func.lower(LessonPassage.lesson_id).contains(q.lower(), autoescape=True)
             )
 
         total = query.count()
         items = (
-            query.order_by(LessonPassage.hsk_level, LessonPassage.passage_id)
+            query.order_by(LessonPassage.hsk_level, LessonPassage.lesson_id)
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()
@@ -79,32 +80,32 @@ class PassageRepository:
 
     def get_summary(self, hsk_level: Optional[str] = None):
         """
-        Return (passage_id, hsk_level, line_count, title_en, title_vn) rows
+        Return (lesson_id, hsk_level, line_count, title_en, title_vn) rows
         for every passage, optionally filtered by hsk_level, ordered by id.
         """
         q = (
             select(
-                LessonPassage.passage_id,
+                LessonPassage.lesson_id,
                 LessonPassage.hsk_level,
                 func.count(LessonLine.id).label("line_count"),
                 LessonPassage.title_en,
                 LessonPassage.title_vn,
             )
             .select_from(LessonPassage)
-            .outerjoin(LessonLine, LessonPassage.passage_id == LessonLine.passage_id)
+            .outerjoin(LessonLine, LessonPassage.lesson_id == LessonLine.lesson_id)
         )
         if hsk_level:
-            q = q.where(LessonPassage.hsk_level == hsk_level)
+            q = q.where(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
         q = q.group_by(
-            LessonPassage.passage_id, LessonPassage.hsk_level,
+            LessonPassage.lesson_id, LessonPassage.hsk_level,
             LessonPassage.title_en, LessonPassage.title_vn,
-        ).order_by(LessonPassage.passage_id)
+        ).order_by(LessonPassage.lesson_id)
         return self.session.execute(q).all()
 
     def get_book_code(self, passage_id: str) -> Optional[str]:
         """Return a passage's book_code (e.g. 'AML'), or None if not found."""
         row = self.session.execute(
-            select(LessonPassage.book_code).where(LessonPassage.passage_id == passage_id)
+            select(LessonPassage.book_code).where(LessonPassage.lesson_id == passage_id)
         ).first()
         return row[0] if row else None
 
@@ -117,9 +118,9 @@ class PassageRepository:
         first digit. autoescape escapes them so the prefix is matched literally.
         """
         rows = self.session.execute(
-            select(LessonPassage.passage_id)
-            .where(LessonPassage.passage_id.startswith(prefix, autoescape=True))
-            .order_by(LessonPassage.passage_id)
+            select(LessonPassage.lesson_id)
+            .where(LessonPassage.lesson_id.startswith(prefix, autoescape=True))
+            .order_by(LessonPassage.lesson_id)
         ).all()
         return [r[0] for r in rows]
 
@@ -130,7 +131,7 @@ class PassageRepository:
     @staticmethod
     def _build_line(passage_id: str, line_data: dict) -> LessonLine:
         return LessonLine(
-            passage_id=passage_id,
+            lesson_id=passage_id,
             line_id=line_data.get("line_id"),
             speaker=line_data.get("speaker"),
             content=line_data.get("content"),
@@ -164,16 +165,16 @@ class PassageRepository:
             IntegrityError: if passage_id already exists.
         """
         passage = LessonPassage(
-            passage_id=data["passage_id"],
+            lesson_id=data["lesson_id"],
             hsk_level=data.get("hsk_level"),
             title_en=data.get("title_en"),
             title_vn=data.get("title_vn"),
         )
         self.session.add(passage)
-        self.session.flush()  # ensure passage_id is persisted before lines
+        self.session.flush()  # ensure lesson_id is persisted before lines
 
         for line_data in data.get("lines", []):
-            self.session.add(self._build_line(passage.passage_id, line_data))
+            self.session.add(self._build_line(passage.lesson_id, line_data))
 
         self.session.flush()
         return passage
@@ -208,7 +209,7 @@ class PassageRepository:
             # Replace lines: delete existing then re-insert
             (
                 self.session.query(LessonLine)
-                .filter(LessonLine.passage_id == passage_id)
+                .filter(LessonLine.lesson_id == passage_id)
                 .delete(synchronize_session="fetch")
             )
             for line_data in data["lines"]:
@@ -242,10 +243,10 @@ class PassageRepository:
     # ------------------------------------------------------------------
 
     def get_line(self, passage_id: str, line_id: int) -> Optional[LessonLine]:
-        """Return a single LessonLine by (passage_id, line_id), or None."""
+        """Return a single LessonLine by (lesson_id, line_id), or None."""
         return (
             self.session.query(LessonLine)
-            .filter(LessonLine.passage_id == passage_id, LessonLine.line_id == line_id)
+            .filter(LessonLine.lesson_id == passage_id, LessonLine.line_id == line_id)
             .first()
         )
 

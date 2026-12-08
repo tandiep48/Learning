@@ -13,7 +13,7 @@ class UserLessonPartProgress(Base):
     __tablename__ = "user_lesson_part_progress"
 
     user_id = Column(BigInteger, primary_key=True)
-    passage_id = Column(String, primary_key=True)
+    lesson_id = Column(String, primary_key=True)
     lesson_trainer_completed_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=True)
     score_pct = Column(SmallInteger, nullable=True)

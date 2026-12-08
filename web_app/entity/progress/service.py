@@ -44,7 +44,7 @@ def get_recent_learning(user_id):
         row = ProgressRepository(session).get_recent_learning_row(user_id)
         if not row:
             return None
-        return {"passage_id": row[0], "updated_at": row[1].isoformat() if row[1] else None}
+        return {"lesson_id": row[0], "updated_at": row[1].isoformat() if row[1] else None}
     except Exception as e:
         print(f"⚠️ Database get_recent_learning failed: {e}")
         return None
@@ -100,7 +100,7 @@ def get_lesson_picker_progress(user_id, hsk_level):
             lesson_num = id_parts[1] if len(id_parts) >= 2 else "Other"
 
             part_progress = parts.setdefault(passage_id, {
-                "passage_id": passage_id,
+                "lesson_id": passage_id,
                 "lesson": lesson_num,
                 "total_words": 0,
                 "learned_words": 0,
@@ -221,7 +221,7 @@ def get_saved_books(user_id, lang="en"):
             code for (code,) in session.execute(
                 select(distinct(LessonPassage.book_code))
                 .select_from(UserSavedWord)
-                .join(LessonPassage, LessonPassage.passage_id == UserSavedWord.passage_id)
+                .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
                 .where(
                     UserSavedWord.user_id == user_id,
                     LessonPassage.book_code.isnot(None),
@@ -275,7 +275,7 @@ def get_book_lessons(user_id, book_code, lang="en"):
             if title and not lesson["title"]:
                 lesson["title"] = title
             lesson["parts"].append({
-                "passage_id": passage_id,
+                "lesson_id": passage_id,
                 "part": part_num,
                 "completed": done,
                 "progress_pct": max(100 if done else 0, score),
@@ -318,7 +318,7 @@ def mark_passage_words_mastered(user_id, passage_id):
             return 0
 
         session_id = int(time.time() * 1000)
-        game_info = {"source": "lesson_trainer", "passage_id": passage_id}
+        game_info = {"source": "lesson_trainer", "lesson_id": passage_id}
         now = datetime.now(timezone.utc)  # one timestamp for the whole insert (like CURRENT_TIMESTAMP)
         rows = [
             {

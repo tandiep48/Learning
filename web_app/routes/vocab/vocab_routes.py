@@ -345,7 +345,7 @@ def _vocab_table_response(*, mode, hsk_level, lesson, part, passages, book_code,
         if not passage_ids:
             return {
                 "rows": [], "page": 1, "page_size": page_size,
-                "total": 0, "total_pages": 1, "passage_id": None,
+                "total": 0, "total_pages": 1, "lesson_id": None,
             }, 200
 
         seen = set()
@@ -372,7 +372,7 @@ def _vocab_table_response(*, mode, hsk_level, lesson, part, passages, book_code,
         if not book_code:
             return {
                 "rows": [], "page": 1, "page_size": page_size,
-                "total": 0, "total_pages": 1, "passage_id": None,
+                "total": 0, "total_pages": 1, "lesson_id": None,
             }, 200
         # Lesson/Part filter (passage_ids), mirroring standard mode. With none chosen
         # the whole book's saved vocab loads, as before.
@@ -399,7 +399,7 @@ def _vocab_table_response(*, mode, hsk_level, lesson, part, passages, book_code,
     page_rows, total, total_pages, page = paginate_rows(rows, page, page_size)
     return {
         "rows": page_rows, "page": page, "page_size": page_size,
-        "total": total, "total_pages": total_pages, "passage_id": passage_id,
+        "total": total, "total_pages": total_pages, "lesson_id": passage_id,
     }, 200
 
 
@@ -434,11 +434,11 @@ def list_saved_books():
 @login_required
 def list_saved_words():
     """Return the Chinese words the current user saved for a passage."""
-    passage_id = (request.args.get("passage_id") or "").strip()
+    passage_id = (request.args.get("lesson_id") or "").strip()
     if not passage_id:
-        return jsonify({"error": "passage_id is required."}), 400
+        return jsonify({"error": "lesson_id is required."}), 400
     rows = list_saved_vocab(current_user.id, passage_id)
-    return jsonify({"passage_id": passage_id, "words": [r["cn"] for r in rows]})
+    return jsonify({"lesson_id": passage_id, "words": [r["cn"] for r in rows]})
 
 
 @vocab_bp.route('/saved', methods=['POST'])
@@ -446,10 +446,10 @@ def list_saved_words():
 def add_saved_word_route():
     """Save a known vocabulary word to the user's personal list for a passage."""
     data = request.json or {}
-    passage_id = (data.get("passage_id") or "").strip()
+    passage_id = (data.get("lesson_id") or "").strip()
     cn = (data.get("cn") or "").strip()
     if not passage_id:
-        return jsonify({"error": "passage_id is required."}), 400
+        return jsonify({"error": "lesson_id is required."}), 400
     try:
         result = add_saved_word(current_user.id, passage_id, cn)
         return jsonify(result), 201
@@ -462,10 +462,10 @@ def add_saved_word_route():
 def remove_saved_word_route():
     """Remove a word from the user's personal list for a passage."""
     data = request.json or {}
-    passage_id = (data.get("passage_id") or "").strip()
+    passage_id = (data.get("lesson_id") or "").strip()
     cn = (data.get("cn") or "").strip()
     if not passage_id:
-        return jsonify({"error": "passage_id is required."}), 400
+        return jsonify({"error": "lesson_id is required."}), 400
     try:
         result = remove_saved_word(current_user.id, passage_id, cn)
         return jsonify(result), 200
@@ -476,12 +476,12 @@ def remove_saved_word_route():
 @vocab_bp.route('/words', methods=['POST'])
 @login_required
 def resolve_words():
-    """Resolve a selection (explicit words and/or passage_ids) into normalized word rows
+    """Resolve a selection (explicit words and/or lesson_ids) into normalized word rows
     for the batch vocab trainer. No task generation — the client builds the activities."""
     data = request.json or {}
     words = data.get("words") or []
-    passage_ids = list(data.get("passage_ids") or [])
-    single = data.get("passage_id")
+    passage_ids = list(data.get("lesson_ids") or [])
+    single = data.get("lesson_id")
     if single:
         passage_ids.insert(0, single)
 

@@ -33,7 +33,7 @@ class UserSavedWordRepository:
             .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
             .filter(
                 UserSavedWord.user_id == user_id,
-                UserSavedWord.passage_id == passage_id,
+                UserSavedWord.lesson_id == passage_id,
             )
             .order_by(Vocabulary.cn)
             .all()
@@ -45,7 +45,7 @@ class UserSavedWordRepository:
         return (
             self.session.query(Vocabulary)
             .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
-            .join(LessonPassage, LessonPassage.passage_id == UserSavedWord.passage_id)
+            .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
             .filter(
                 UserSavedWord.user_id == user_id,
                 LessonPassage.book_code == book_code,
@@ -66,11 +66,11 @@ class UserSavedWordRepository:
         return (
             self.session.query(Vocabulary)
             .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
-            .join(LessonPassage, LessonPassage.passage_id == UserSavedWord.passage_id)
+            .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
             .filter(
                 UserSavedWord.user_id == user_id,
                 LessonPassage.book_code == book_code,
-                UserSavedWord.passage_id.in_(passage_ids),
+                UserSavedWord.lesson_id.in_(passage_ids),
             )
             .distinct()
             .order_by(Vocabulary.cn)
@@ -78,18 +78,18 @@ class UserSavedWordRepository:
         )
 
     def list_book_passage_ids(self, user_id: int, book_code: str) -> list[str]:
-        """Distinct book passages the user has saved words in, ordered by passage_id.
+        """Distinct book passages the user has saved words in, ordered by lesson_id.
         A book passage_id encodes {CODE}_{lesson}_{part}, so this drives the
         Book -> Lesson -> Part picker."""
         rows = (
-            self.session.query(UserSavedWord.passage_id)
-            .join(LessonPassage, LessonPassage.passage_id == UserSavedWord.passage_id)
+            self.session.query(UserSavedWord.lesson_id)
+            .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
             .filter(
                 UserSavedWord.user_id == user_id,
                 LessonPassage.book_code == book_code,
             )
             .distinct()
-            .order_by(UserSavedWord.passage_id)
+            .order_by(UserSavedWord.lesson_id)
             .all()
         )
         return [r[0] for r in rows if r[0]]
@@ -104,7 +104,7 @@ class UserSavedWordRepository:
             .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
             .filter(
                 UserSavedWord.user_id.in_(user_ids),
-                UserSavedWord.passage_id.in_(passage_ids),
+                UserSavedWord.lesson_id.in_(passage_ids),
             )
             .distinct()
             .order_by(Vocabulary.cn)
@@ -112,12 +112,12 @@ class UserSavedWordRepository:
         )
 
     def exists(self, user_id: int, passage_id: str, cn: str) -> bool:
-        """Return True if the (user_id, passage_id, cn) row already exists."""
+        """Return True if the (user_id, lesson_id, cn) row already exists."""
         return (
             self.session.query(UserSavedWord)
             .filter(
                 UserSavedWord.user_id == user_id,
-                UserSavedWord.passage_id == passage_id,
+                UserSavedWord.lesson_id == passage_id,
                 UserSavedWord.cn == cn,
             )
             .first()
@@ -130,7 +130,7 @@ class UserSavedWordRepository:
 
     def add(self, user_id: int, passage_id: str, cn: str) -> UserSavedWord:
         """Insert a new saved-word row and return it."""
-        row = UserSavedWord(user_id=user_id, passage_id=passage_id, cn=cn)
+        row = UserSavedWord(user_id=user_id, lesson_id=passage_id, cn=cn)
         self.session.add(row)
         self.session.flush()
         return row
@@ -150,7 +150,7 @@ class UserSavedWordRepository:
             self.session.query(UserSavedWord)
             .filter(
                 UserSavedWord.user_id == user_id,
-                UserSavedWord.passage_id == passage_id,
+                UserSavedWord.lesson_id == passage_id,
                 UserSavedWord.cn == cn,
             )
             .delete(synchronize_session=False)

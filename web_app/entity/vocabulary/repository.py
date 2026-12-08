@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from entity.vocabulary.entity import Vocabulary
 from entity.vocabulary.pinyin_search import fold_pinyin, folded_pinyin_column
+from entity.validation import hsk_level_variants
 
 
 class VocabRepository:
@@ -47,7 +48,7 @@ class VocabRepository:
         """
         query = self.session.query(Vocabulary)
         if hsk_level:
-            query = query.filter(Vocabulary.hsk_level == hsk_level)
+            query = query.filter(Vocabulary.hsk_level.in_(hsk_level_variants(hsk_level)))
         if search:
             matches = Vocabulary.cn.ilike(f"%{search}%")
             pinyin = fold_pinyin(search)
@@ -100,7 +101,9 @@ class VocabRepository:
     def get_words_by_hsk_level(self, hsk_level: str) -> list[str]:
         """Chinese words for one HSK level, ordered by id."""
         rows = self.session.execute(
-            select(Vocabulary.cn).where(Vocabulary.hsk_level == hsk_level).order_by(Vocabulary.id)
+            select(Vocabulary.cn)
+            .where(Vocabulary.hsk_level.in_(hsk_level_variants(hsk_level)))
+            .order_by(Vocabulary.id)
         ).all()
         return [r[0] for r in rows]
 
