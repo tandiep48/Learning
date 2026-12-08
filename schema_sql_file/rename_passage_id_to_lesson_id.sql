@@ -99,4 +99,7 @@ END $$;
 --     END IF;
 -- END $$;
 
+-- 6. lesson_passages.content (JSONB) is mapped by the backend and written by the HSK v3 insert files.
+ALTER TABLE public.lesson_passages ADD COLUMN IF NOT EXISTS content JSONB;
+
 COMMIT;
