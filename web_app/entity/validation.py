@@ -21,6 +21,9 @@ import re
 
 _HSK_NUM_RE = re.compile(r"^(?:HSK|H)?(\d+)$")
 
+# Every HSK level the platform stores lessons/vocabulary for (HSK v3: 1-9).
+HSK_LEVELS = frozenset(f"HSK{n}" for n in range(1, 10))
+
 
 def hsk_level_variants(hsk_level: str) -> list[str]:
     """Return both 'HSK<n>' and 'H<n>' representations for an HSK level filter.

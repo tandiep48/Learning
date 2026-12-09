@@ -147,7 +147,7 @@ def test_create_vocab_rejects_invalid_hsk_level_before_touching_db():
     session, session_local = _mock_session()
     with patch.object(service, "SessionLocal", session_local):
         with pytest.raises(VocabServiceError):
-            service.create_vocab({"cn": "你好", "hsk_level": "HSK9"})
+            service.create_vocab({"cn": "你好", "hsk_level": "HSK10"})
 
     session_local.assert_not_called()
 

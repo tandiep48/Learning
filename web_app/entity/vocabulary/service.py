@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from entity.database import SessionLocal
 from entity.vocabulary.repository import VocabRepository
-from entity.validation import require_str, optional_str, optional_one_of
+from entity.validation import HSK_LEVELS, require_str, optional_str, optional_one_of
 
 
 # ---------------------------------------------------------------------------
@@ -31,7 +31,6 @@ class VocabServiceError(Exception):
         self.status_code = status_code
 
 
-HSK_LEVELS = {f"HSK{n}" for n in range(1, 7)}
 
 
 def _validate_vocab_payload(data: dict) -> dict:

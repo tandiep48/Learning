@@ -23,8 +23,7 @@ from pydantic import (
     StringConstraints,
 )
 
-# Same set the service layer validates create/update against.
-HSK_LEVELS = {f"HSK{n}" for n in range(1, 7)}
+from entity.validation import HSK_LEVELS
 
 
 def _blank_to_none(value):
@@ -55,7 +54,7 @@ def trimmed_str(max_length: int):
     ]
 
 
-# Optional HSK level ("HSK1".."HSK6"), trimmed, blank -> None, else validated.
+# Optional HSK level ("HSK1".."HSK9"), trimmed, blank -> None, else validated.
 HskLevel = Annotated[Optional[str], BeforeValidator(_blank_to_none), AfterValidator(_known_hsk_level)]
 
 
