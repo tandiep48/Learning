@@ -68,7 +68,7 @@ def test_query_vocab_endpoint_rejects_out_of_range_page_size(client):
 
 
 def test_query_vocab_endpoint_rejects_unknown_hsk_level(client):
-    resp = client.post("/api/admin/vocab/query", json={"hsk_level": "HSK9"})
+    resp = client.post("/api/admin/vocab/query", json={"hsk_level": "HSK10"})
 
     assert resp.status_code == 422
     assert resp.get_json()["success"] is False

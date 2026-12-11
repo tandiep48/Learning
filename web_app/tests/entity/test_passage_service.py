@@ -150,7 +150,7 @@ def test_create_passage_rejects_invalid_hsk_level_before_touching_db():
     session, session_local = _mock_session()
     with patch.object(service, "SessionLocal", session_local):
         with pytest.raises(PassageServiceError):
-            service.create_passage({"lesson_id": "H1_1_1", "hsk_level": "HSK9"})
+            service.create_passage({"lesson_id": "H1_1_1", "hsk_level": "HSK10"})
 
     session_local.assert_not_called()
 
@@ -179,6 +179,26 @@ def test_create_passage_success():
 
     assert result["lesson_id"] == "H1_1_1"
     session.commit.assert_called_once()
+
+
+@pytest.mark.parametrize("level", ["HSK7", "HSK8", "HSK9"])
+def test_create_passage_accepts_upper_hsk_levels(level):
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.get_by_id.return_value = None
+    repo.create.return_value = FakePassage(hsk_level=level)
+
+    with patch.object(service, "SessionLocal", session_local),          patch.object(service, "PassageRepository", return_value=repo):
+        result = service.create_passage({"lesson_id": "H7_1_1", "hsk_level": level})
+
+    assert result["hsk_level"] == level
+
+
+def test_create_passage_rejects_hsk_level_above_nine():
+    session, session_local = _mock_session()
+    with patch.object(service, "SessionLocal", session_local):
+        with pytest.raises(PassageServiceError):
+            service.create_passage({"lesson_id": "H10_1_1", "hsk_level": "HSK10"})
 
 
 def test_add_passage_line_rejects_missing_line_id_before_touching_db():

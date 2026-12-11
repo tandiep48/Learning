@@ -58,7 +58,7 @@ def test_query_passages_endpoint_applies_defaults_on_empty_body(client):
 
 
 def test_query_passages_endpoint_rejects_bad_input(client):
-    resp = client.post("/api/admin/passage/query", json={"hsk_level": "HSK9"})
+    resp = client.post("/api/admin/passage/query", json={"hsk_level": "HSK10"})
 
     assert resp.status_code == 422
     body = resp.get_json()

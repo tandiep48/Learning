@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 
 from entity.database import SessionLocal
 from entity.passage.repository import PassageRepository
-from entity.validation import optional_str, optional_int, optional_list, optional_one_of, require_int, require_one_of
+from entity.validation import HSK_LEVELS, optional_str, optional_int, optional_list, optional_one_of, require_int, require_one_of
 
 
 # ---------------------------------------------------------------------------
@@ -36,7 +36,6 @@ class PassageServiceError(Exception):
 
 
 _PASSAGE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]*$")
-HSK_LEVELS = {f"HSK{n}" for n in range(1, 7)}
 
 
 def _validate_passage_id(passage_id) -> str:
