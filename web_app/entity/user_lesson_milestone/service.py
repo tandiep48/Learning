@@ -55,6 +55,26 @@ def _part_words_all_mastered(user_id, passage_id):
     return words.issubset(set(get_learned_words(user_id)))
 
 
+def effective_steps(stored, trainer_completed_at, words_mastered):
+    """{step: completed_at or None} for every step that counts as done.
+
+    `words_mastered` is a callable, asked only when step 3 isn't already known.
+    """
+    effective = dict(stored)
+
+    if trainer_completed_at is not None:
+        effective.setdefault(LESSON_TRAINER_STEP, trainer_completed_at)
+
+    if VOCAB_TRAINER_STEP not in effective and words_mastered():
+        effective.setdefault(VOCAB_TRAINER_STEP, None)
+
+    # Everything below the highest completed step counts as walked.
+    if effective:
+        for step in range(1, max(effective) + 1):
+            effective.setdefault(step, None)
+    return effective
+
+
 def get_milestone(user_id, passage_id):
     """The milestone state for one part, in the shape GET /api/lesson/milestone returns."""
     session = SessionLocal()
@@ -68,20 +88,9 @@ def get_milestone(user_id, passage_id):
     finally:
         SessionLocal.remove()
 
-    # {step: completed_at or None}
-    effective = dict(stored)
-
-    if trainer_completed_at is not None:
-        effective.setdefault(LESSON_TRAINER_STEP, trainer_completed_at)
-
-    # Only worth the vocab + mastery reads when the step isn't already known.
-    if VOCAB_TRAINER_STEP not in effective and _part_words_all_mastered(user_id, passage_id):
-        effective.setdefault(VOCAB_TRAINER_STEP, None)
-
-    # Everything below the highest completed step counts as walked.
-    if effective:
-        for step in range(1, max(effective) + 1):
-            effective.setdefault(step, None)
+    effective = effective_steps(
+        stored, trainer_completed_at, lambda: _part_words_all_mastered(user_id, passage_id)
+    )
 
     steps = [
         {

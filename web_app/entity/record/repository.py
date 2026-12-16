@@ -19,6 +19,39 @@ from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord, live
 PER_ANSWER_MS_CAP = 300_000  # 5 minutes
 
 
+def learned_words(user_ids):
+    """Subquery of (user_id, word) for every word the given users have fully learned:
+    typing, listen and meaning all correct in round 1 on the last day they tried it."""
+    successful_modes = func.count(
+        distinct(case((VocabRecord.is_correct.is_(True), VocabRecord.mode)))
+    ).label("successful_modes")
+    attempt_date = func.date(VocabRecord.updated_at)
+    daily_attempts = (
+        select(
+            VocabRecord.user_id,
+            VocabRecord.word,
+            successful_modes,
+            func.row_number().over(
+                partition_by=(VocabRecord.user_id, VocabRecord.word),
+                order_by=attempt_date.desc(),
+            ).label("rn"),
+        )
+        .where(
+            VocabRecord.mode.in_(["typing", "listen", "meaning"]),
+            VocabRecord.round_num == 1,
+            VocabRecord.user_id.in_(user_ids),
+            VocabRecord.is_old_data.is_(False),
+        )
+        .group_by(VocabRecord.user_id, VocabRecord.word, attempt_date)
+        .subquery("daily_attempts")
+    )
+    return (
+        select(daily_attempts.c.user_id, daily_attempts.c.word)
+        .where(daily_attempts.c.rn == 1, daily_attempts.c.successful_modes == 3)
+        .subquery("learned_words")
+    )
+
+
 class RecordRepository:
     """Encapsulates all queries/mutations for the activity-record tables."""
 
@@ -34,38 +67,8 @@ class RecordRepository:
         Words fully learned by the user (3 correct modes in round 1), latest
         mastery day per word only.
         """
-        successful_modes = func.count(
-            distinct(case((VocabRecord.is_correct.is_(True), VocabRecord.mode)))
-        ).label("successful_modes")
-        daily_attempts = (
-            select(
-                VocabRecord.word.label("word"),
-                func.date(VocabRecord.updated_at).label("attempt_date"),
-                successful_modes,
-            )
-            .where(
-                VocabRecord.mode.in_(["typing", "listen", "meaning"]),
-                VocabRecord.round_num == 1,
-                *live_records(VocabRecord, user_id),
-            )
-            .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
-            .cte("daily_attempts")
-        )
-
-        rn = func.row_number().over(
-            partition_by=daily_attempts.c.word,
-            order_by=daily_attempts.c.attempt_date.desc(),
-        ).label("rn")
-        latest_status = select(
-            daily_attempts.c.word,
-            daily_attempts.c.successful_modes,
-            rn,
-        ).subquery("latest_status")
-
-        stmt = select(latest_status.c.word).where(
-            latest_status.c.rn == 1, latest_status.c.successful_modes == 3
-        )
-        return [row[0] for row in self.session.execute(stmt).all()]
+        learned = learned_words([user_id])
+        return [row[0] for row in self.session.execute(select(learned.c.word)).all()]
 
     def get_learned_words_last_3_days(self, user_id):
         """

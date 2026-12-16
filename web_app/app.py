@@ -31,6 +31,7 @@ from routes.auth import auth_bp, get_user_by_id
 from service.token_service import load_auth_token
 from routes.user import user_bp, user_crud_bp
 from routes.support import support_bp, support_admin_bp
+from routes.student_progress import student_progress_admin_bp
 from routes.trainer_record import trainer_record_admin_bp
 from routes.passage import passage_crud_bp
 from routes.passage_vocab import passage_vocab_crud_bp
@@ -120,6 +121,7 @@ app.register_blueprint(grammar_context_crud_bp)
 app.register_blueprint(support_bp)
 app.register_blueprint(support_admin_bp)
 app.register_blueprint(trainer_record_admin_bp)
+app.register_blueprint(student_progress_admin_bp)
 init_competition_socket(socketio)
 
 
