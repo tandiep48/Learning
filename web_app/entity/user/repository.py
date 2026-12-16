@@ -18,7 +18,7 @@ from entity.passage.entity import LessonPassage
 from entity.lesson_line.entity import LessonLine  # noqa: F401  (registers the mapper LessonPassage.lines references)
 from entity.passage_vocabulary.entity import PassageVocabulary
 from entity.user_lesson_part_progress.entity import UserLessonPartProgress
-from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord
+from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord, live_records
 
 
 class UserRepository:
@@ -184,7 +184,7 @@ class UserRepository:
                     model.mode,
                     func.coalesce(func.sum(model.response_time_ms), 0),
                 )
-                .filter(model.user_id == user_id, model.response_time_ms.isnot(None))
+                .filter(*live_records(model, user_id), model.response_time_ms.isnot(None))
                 .group_by(model.mode)
                 .order_by(model.mode)
                 .all()

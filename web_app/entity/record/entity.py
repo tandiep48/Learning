@@ -4,7 +4,7 @@ entity/record_entity.py
 SQLAlchemy ORM models for the learner activity-record tables that feed the
 dashboard statistics/charts:
 
-    vocab_records    — vocab trainer answers
+    vocab_trainer_record — vocab trainer answers
     lesson_records   — lesson trainer answers
     practice_record  — exercise / exam answers
 
@@ -43,6 +43,8 @@ class VocabRecord(Base):
     response_time_ms = Column(Integer)
     created_at = Column(DateTime(timezone=True))
     updated_at = Column(DateTime(timezone=True))
+    # True once the HSK content behind the answer was replaced; see live_records().
+    is_old_data = Column(Boolean, nullable=False, server_default=text("false"))
 
 
 class LessonRecord(Base):
@@ -60,6 +62,8 @@ class LessonRecord(Base):
     response_time_ms = Column(Integer)
     created_at = Column(DateTime)
     updated_at = Column(DateTime)
+    # True once the HSK content behind the answer was replaced; see live_records().
+    is_old_data = Column(Boolean, nullable=False, server_default=text("false"))
 
 
 class PracticeRecord(Base):
@@ -79,3 +83,15 @@ class PracticeRecord(Base):
     updated_at = Column(DateTime(timezone=True))
     response_time_ms = Column(Integer)
     category = Column(String(50))
+
+
+def live_records(model, user_id):
+    """WHERE conditions selecting a user's current rows of an activity table.
+
+    Every learner-facing query must use this, so answers marked `is_old_data`
+    stop counting everywhere at once. practice_record has no such column.
+    """
+    conditions = [model.user_id == user_id]
+    if hasattr(model, "is_old_data"):
+        conditions.append(model.is_old_data.is_(False))
+    return conditions

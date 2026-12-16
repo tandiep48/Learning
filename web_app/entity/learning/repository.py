@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
-from entity.record.entity import VocabRecord, PracticeRecord
+from entity.record.entity import VocabRecord, PracticeRecord, live_records
 from entity.vocabulary.entity import Vocabulary
 from entity.question.entity import Question
 from entity.learning_unit.entity import LearningUnit
@@ -54,7 +54,7 @@ class LearningRepository:
             .where(
                 VocabRecord.mode.in_(_MASTERY_MODES),
                 VocabRecord.round_num == 1,
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
             )
             .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
             .cte("daily_attempts")
@@ -145,7 +145,7 @@ class LearningRepository:
                 ),
             )
             .where(
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
                 VocabRecord.round_num == 1,
                 VocabRecord.is_correct.is_(True),
                 VocabRecord.mode.in_(_MASTERY_MODES),
@@ -195,7 +195,7 @@ class LearningRepository:
         stmt = (
             select(VocabRecord.word, func.max(VocabRecord.updated_at))
             .where(
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
                 VocabRecord.word.in_(list(words)),
                 VocabRecord.round_num == 1,
                 VocabRecord.mode.in_(_MASTERY_MODES),
@@ -416,7 +416,7 @@ class LearningRepository:
         `sematic_diffculty` table has duplicate word_id rows."""
         learned = (
             select(VocabRecord.word.label("word"))
-            .where(VocabRecord.is_correct.is_(True), VocabRecord.user_id == user_id)
+            .where(VocabRecord.is_correct.is_(True), *live_records(VocabRecord, user_id))
             .group_by(VocabRecord.word)
             .having(func.count() >= min_correct)
             .cte("learned_words")
@@ -435,7 +435,7 @@ class LearningRepository:
         stroke difficulty (hardest first)."""
         learned = (
             select(VocabRecord.word.label("word"))
-            .where(VocabRecord.is_correct.is_(True), VocabRecord.user_id == user_id)
+            .where(VocabRecord.is_correct.is_(True), *live_records(VocabRecord, user_id))
             .group_by(VocabRecord.word)
             .having(func.count() >= min_correct)
             .cte("learned_words")

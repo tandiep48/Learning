@@ -11,7 +11,7 @@ lifecycle (commit/rollback/remove) is owned by the service layer.
 from sqlalchemy import select, func, distinct, case, union_all, cast, insert, literal, BigInteger
 from sqlalchemy.orm import Session
 
-from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord
+from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord, live_records
 
 # A single answer can't realistically take longer than this. Larger values are
 # idle time (task left open in a background tab), so they're clamped before
@@ -46,7 +46,7 @@ class RecordRepository:
             .where(
                 VocabRecord.mode.in_(["typing", "listen", "meaning"]),
                 VocabRecord.round_num == 1,
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
             )
             .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
             .cte("daily_attempts")
@@ -84,7 +84,7 @@ class RecordRepository:
             .where(
                 VocabRecord.mode.in_(["typing", "listen", "meaning"]),
                 VocabRecord.round_num == 1,
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
             )
             .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
             .cte("daily_attempts")
@@ -140,7 +140,7 @@ class RecordRepository:
                     func.coalesce(model.response_time_ms, 0),
                     literal(PER_ANSWER_MS_CAP),
                 ).label("ms"),
-            ).where(model.user_id == user_id)
+            ).where(*live_records(model, user_id))
 
         all_time = union_all(
             _per_table(VocabRecord),
@@ -166,7 +166,7 @@ class RecordRepository:
             select(
                 func.count(),
                 cast(func.coalesce(func.sum(model.response_time_ms), 0), BigInteger),
-            ).where(model.user_id == user_id)
+            ).where(*live_records(model, user_id))
         ).first()
         return (int(row[0] or 0), int(row[1] or 0))
 
@@ -193,7 +193,7 @@ class RecordRepository:
     def has_vocab_history(self, user_id) -> bool:
         """True if the user has any vocab_records entries."""
         return self.session.execute(
-            select(VocabRecord.id).where(VocabRecord.user_id == user_id).limit(1)
+            select(VocabRecord.id).where(*live_records(VocabRecord, user_id)).limit(1)
         ).first() is not None
 
     def get_lesson_progress_by_mode(self, user_id, passage_ids):
@@ -207,7 +207,7 @@ class RecordRepository:
                 func.coalesce(func.sum(case((LessonRecord.is_correct, 1), else_=0)), 0).label("correct"),
                 cast(func.coalesce(func.sum(LessonRecord.response_time_ms), 0), BigInteger).label("time_ms"),
             )
-            .where(LessonRecord.user_id == user_id, LessonRecord.lesson_id.in_(passage_ids))
+            .where(*live_records(LessonRecord, user_id), LessonRecord.lesson_id.in_(passage_ids))
             .group_by(LessonRecord.mode)
             .order_by(LessonRecord.mode)
         ).all()

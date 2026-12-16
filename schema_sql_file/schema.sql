@@ -317,7 +317,8 @@ CREATE TABLE IF NOT EXISTS lesson_records (
     is_correct       BOOLEAN,
     response_time_ms INTEGER,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_old_data      BOOLEAN NOT NULL DEFAULT FALSE   -- HSK content since replaced; hidden from learner queries
 );
 
 -- Vocab trainer answers, one row per answered word per round.
@@ -333,7 +334,8 @@ CREATE TABLE IF NOT EXISTS vocab_trainer_record (
     is_correct       BOOLEAN NOT NULL,
     response_time_ms INTEGER,
     created_at       TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at       TIMESTAMP WITH TIME ZONE   -- when the user answered
+    updated_at       TIMESTAMP WITH TIME ZONE,  -- when the user answered
+    is_old_data      BOOLEAN NOT NULL DEFAULT FALSE   -- HSK content since replaced; hidden from learner queries
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_learning_session ON vocab_trainer_record(session_id);
@@ -531,6 +533,9 @@ ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS content   JSONB;
 ALTER TABLE lesson_lines    ADD COLUMN IF NOT EXISTS flag      SMALLINT DEFAULT 1;
 
 ALTER TABLE user_lesson_part_progress ADD COLUMN IF NOT EXISTS score_pct SMALLINT;
+
+ALTER TABLE lesson_records       ADD COLUMN IF NOT EXISTS is_old_data BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE vocab_trainer_record ADD COLUMN IF NOT EXISTS is_old_data BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE practice_record ADD COLUMN IF NOT EXISTS response_time_ms INTEGER;
 ALTER TABLE practice_record ADD COLUMN IF NOT EXISTS category VARCHAR(20) DEFAULT 'practice';
