@@ -7,14 +7,15 @@ use the user:read / user:write permissions.
 Prefix: /api/admin/trainer-record
 
 Endpoints:
+    POST /activity/query  → activity per day/week/month        ActivityQuery
     POST /old-data/query  → counts a level's current answers   {"level": 1-9}
     POST /old-data        → marks them as old data             {"level": 1-9}
 """
 
 from flask import Blueprint, jsonify
 
-from entity.trainer_record.schemas import OldDataRequest
-from entity.trainer_record.service import mark_old_data, preview_old_data
+from entity.trainer_record.schemas import ActivityQuery, OldDataRequest
+from entity.trainer_record.service import get_activity, mark_old_data, preview_old_data
 from routes.auth.permissions import guard_admin_blueprint
 from routes.validation import RequestValidationError, parse_body
 
@@ -31,6 +32,11 @@ def _invalid_body(exc):
 
 def _ok(data):
     return jsonify({"success": True, "data": data})
+
+
+@trainer_record_admin_bp.route("/activity/query", methods=["POST"])
+def activity_endpoint():
+    return _ok(get_activity(**parse_body(ActivityQuery).model_dump()))
 
 
 @trainer_record_admin_bp.route("/old-data/query", methods=["POST"])

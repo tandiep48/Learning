@@ -4,6 +4,7 @@ user:write) and body validation. The service is patched, so no DB is touched.
 """
 import os
 import sys
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -61,3 +62,24 @@ def test_writer_marks_the_level(make_client, marked):
 def test_invalid_level_is_422(make_client, marked, body):
     assert make_client("user:write").post(f"{BASE}/old-data", json=body).status_code == 422
     assert marked == []
+
+
+def test_activity_passes_the_validated_query(make_client, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(routes, "get_activity", lambda **kw: seen.update(kw) or {"items": []})
+    resp = make_client("user:read").post(f"{BASE}/activity/query", json={
+        "period": "week", "date_from": "2026-11-02", "date_to": "2026-11-29"})
+    assert resp.status_code == 200
+    assert seen == {"period": "week", "date_from": date(2026, 11, 2),
+                    "date_to": date(2026, 11, 29), "include_old": False}
+
+
+@pytest.mark.parametrize("body", [
+    {"date_from": "2026-11-02"},
+    {"date_from": "2026-11-30", "date_to": "2026-11-01"},
+    {"date_from": "2020-01-01", "date_to": "2026-11-01"},
+    {"date_from": "2026-11-01", "date_to": "2026-11-02", "period": "hour"},
+    {"date_from": "x' OR 1=1", "date_to": "2026-11-02"},
+])
+def test_invalid_activity_query_is_422(make_client, body):
+    assert make_client("user:read").post(f"{BASE}/activity/query", json=body).status_code == 422
