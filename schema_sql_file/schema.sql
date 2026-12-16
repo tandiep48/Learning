@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 INSERT INTO roles (name, description) VALUES
     ('student', 'Learner with no access to the manage area'),
     ('editor',  'Edits content and answers support tickets, without user management'),
+    ('analyst', 'Views student progress, read-only'),
     ('admin',   'Full access to the manage area')
 ON CONFLICT (name) DO NOTHING;
 
@@ -555,15 +556,23 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO permissions (name, description) VALUES
     ('manage:access', 'Can sign in to the manage area'),
     ('support:read',  'Can read support tickets'),
-    ('support:write', 'Can reply to and update support tickets')
+    ('support:write', 'Can reply to and update support tickets'),
+    ('student_progress:read', 'Can view students'' learning progress')
 ON CONFLICT (name) DO NOTHING;
 
--- admin holds every permission; editor holds all but user:*. Re-running picks up
+-- admin holds every permission; editor holds all but users and their progress;
+-- analyst only views student progress. Re-running picks up
 -- permissions added later.
 INSERT INTO role_permissions (role, permission)
 SELECT 'admin', name FROM permissions
 ON CONFLICT DO NOTHING;
 
 INSERT INTO role_permissions (role, permission)
-SELECT 'editor', name FROM permissions WHERE name NOT LIKE 'user:%'
+SELECT 'editor', name FROM permissions
+WHERE name NOT LIKE 'user:%' AND name NOT LIKE 'student_progress:%'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO role_permissions (role, permission) VALUES
+    ('analyst', 'manage:access'),
+    ('analyst', 'student_progress:read')
 ON CONFLICT DO NOTHING;

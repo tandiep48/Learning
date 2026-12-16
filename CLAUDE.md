@@ -78,7 +78,7 @@ Response envelope everywhere: `{"success": true, "data": ...}` or `{"success": f
 
 - Web: Flask-Login session cookie. Mobile: signed bearer token (`service/token_service.py`), loaded by `request_loader` in `app.py`, so any `@login_required` route accepts both.
 - Unauthenticated requests return JSON 401 (no login page).
-- Roles/permissions: `entity/role/`; permission strings are `<resource>:read|write|delete`, plus `manage:access`.
+- Roles/permissions: `entity/role/`; permission strings are `<resource>:read|write|delete`, plus `manage:access`. Roles: `student`, `editor` (content), `analyst` (only `student_progress:read`), `admin`.
 
 ## Runtime gotchas
 
