@@ -3,7 +3,10 @@ from flask_login import login_user, logout_user, login_required, current_user, U
 from werkzeug.security import check_password_hash
 
 from entity.user.service import (
+    MAX_PASSWORD_LEN,
+    MAX_USERNAME_LEN,
     UserServiceError,
+    has_forbidden_chars,
     get_user_auth_by_username,
     get_user_auth_by_id,
     username_or_email_exists,
@@ -73,6 +76,37 @@ def _ok(data, status_code: int = 200):
 def _error(message: str, status_code: int):
     return jsonify({"success": False, "error": message}), status_code
 
+def _json_object() -> dict:
+    """The JSON request body, or {} when it is missing, malformed or not an object."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+def _text(data: dict, key: str) -> str:
+    """A string field of the body; any other JSON type reads as empty."""
+    value = data.get(key)
+    return value if isinstance(value, str) else ''
+
+def _check_credentials(data: dict):
+    """(user_data, None) for a valid username + password, else (None, error response).
+
+    Malformed input is rejected before it reaches the database or the password
+    hash. The lookup itself is a bound-parameter ORM query. A password is not
+    checked for inner spaces here, so accounts that already use one can sign in.
+    """
+    username = _text(data, 'username').strip()
+    password = _text(data, 'password')
+    if not username or not password.strip():
+        return None, _error(t('flash.fill_all_fields'), 400)
+    if has_forbidden_chars(username):
+        return None, _error(t('flash.username_no_spaces'), 400)
+    if len(username) > MAX_USERNAME_LEN or len(password) > MAX_PASSWORD_LEN:
+        return None, _error(t('flash.invalid_login'), 401)
+
+    user_data = get_user_by_username(username)
+    if not user_data or not check_password_hash(user_data['password'], password):
+        return None, _error(t('flash.invalid_login'), 401)
+    return user_data, None
+
 # ---------------------------------------------------------------------------
 # JSON API — used by the Next.js frontend (yi-chinese-manage).
 # Session-cookie based: login_user() / current_user drive Flask-Login, these
@@ -87,15 +121,9 @@ def api_login():
     if current_user.is_authenticated:
         return _ok(_serialize_user(current_user))
 
-    data = request.get_json(silent=True) or {}
-    username = str(data.get('username') or '').strip()
-    password = str(data.get('password') or '')
-    if not username or not password:
-        return _error("Username and password are required.", 400)
-
-    user_data = get_user_by_username(username)
-    if not user_data or not check_password_hash(user_data['password'], password):
-        return _error(t('flash.invalid_login'), 401)
+    user_data, failure = _check_credentials(_json_object())
+    if failure:
+        return failure
 
     user = _build_user(user_data)
     login_user(user)
@@ -110,15 +138,9 @@ def api_token():
     sends as `Authorization: Bearer <token>` on every subsequent call. The
     `request_loader` in app.py verifies it, so all `@login_required` routes
     accept it transparently."""
-    data = request.get_json(silent=True) or {}
-    username = str(data.get('username') or '').strip()
-    password = str(data.get('password') or '')
-    if not username or not password:
-        return _error("Username and password are required.", 400)
-
-    user_data = get_user_by_username(username)
-    if not user_data or not check_password_hash(user_data['password'], password):
-        return _error(t('flash.invalid_login'), 401)
+    user_data, failure = _check_credentials(_json_object())
+    if failure:
+        return failure
 
     user = _build_user(user_data)
     return _ok({"token": generate_auth_token(user.id), "user": _serialize_user(user)})
@@ -130,12 +152,17 @@ def api_register():
     if current_user.is_authenticated:
         return _ok(_serialize_user(current_user))
 
-    data = request.get_json(silent=True) or {}
-    username = str(data.get('username') or '').strip()
-    email = str(data.get('email') or '').strip()
-    password = str(data.get('password') or '')
+    data = _json_object()
+    username = _text(data, 'username').strip()
+    email = _text(data, 'email').strip()
+    password = _text(data, 'password')
     if not username or not email or not password:
         return _error(t('flash.fill_all_fields'), 400)
+
+    if has_forbidden_chars(username):
+        return _error(t('flash.username_no_spaces'), 400)
+    if has_forbidden_chars(password):
+        return _error(t('flash.password_no_spaces'), 400)
 
     if username_or_email_exists(username, email):
         return _error(t('flash.user_exists'), 409)

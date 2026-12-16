@@ -30,6 +30,8 @@
     },
     "flash": {
         "invalid_login": "Invalid username or password",
+        "username_no_spaces": "Username must not contain spaces",
+        "password_no_spaces": "Password must not contain spaces",
         "fill_all_fields": "Please fill out all fields",
         "database_error": "Database error",
         "user_exists": "Username or Email already exists",
