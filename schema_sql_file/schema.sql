@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS chinese_stroke_info (
 -- ============================================================================
 -- 3. Lessons and books
 -- ============================================================================
--- A lesson part is one lesson_passages row. lesson_id encodes
+-- A lesson part is one lesson_info row. lesson_id encodes
 --   H<level>_<lesson>_<part>   for HSK lessons (hsk_level set, book_code NULL)
 --   <CODE>_<lesson>_<part>     for book lessons (book_code set, hsk_level NULL)
 
@@ -142,9 +142,28 @@ CREATE TABLE IF NOT EXISTS books (
     name_vn   VARCHAR(200)
 );
 
+-- An older database still has this table as lesson_passages: rename it (and its
+-- indexes) before the CREATE below, which would otherwise add an empty lesson_info
+-- beside it. Same steps as rename_lesson_passages_to_lesson_info.sql.
+DO $$
+BEGIN
+    IF to_regclass('public.lesson_passages') IS NOT NULL
+       AND to_regclass('public.lesson_info') IS NULL THEN
+        ALTER TABLE public.lesson_passages RENAME TO lesson_info;
+    END IF;
+    IF to_regclass('public.idx_passages_hsk') IS NOT NULL
+       AND to_regclass('public.idx_lesson_info_hsk') IS NULL THEN
+        ALTER INDEX public.idx_passages_hsk RENAME TO idx_lesson_info_hsk;
+    END IF;
+    IF to_regclass('public.idx_passages_book') IS NOT NULL
+       AND to_regclass('public.idx_lesson_info_book') IS NULL THEN
+        ALTER INDEX public.idx_passages_book RENAME TO idx_lesson_info_book;
+    END IF;
+END $$;
+
 -- title_en / title_vn: localized lesson title, stored on the lesson's part-1 row;
 -- NULL for untitled parts.
-CREATE TABLE IF NOT EXISTS lesson_passages (
+CREATE TABLE IF NOT EXISTS lesson_info (
     lesson_id VARCHAR(100) PRIMARY KEY,
     hsk_level VARCHAR(10),
     book_code VARCHAR(20),
@@ -153,15 +172,15 @@ CREATE TABLE IF NOT EXISTS lesson_passages (
     content   JSONB
 );
 
-CREATE INDEX IF NOT EXISTS idx_passages_hsk  ON lesson_passages(hsk_level);
-CREATE INDEX IF NOT EXISTS idx_passages_book ON lesson_passages(book_code);
+CREATE INDEX IF NOT EXISTS idx_lesson_info_hsk  ON lesson_info(hsk_level);
+CREATE INDEX IF NOT EXISTS idx_lesson_info_book ON lesson_info(book_code);
 
 -- Dialogue lines of a lesson part (used by the lesson learner / trainer).
 -- line_id restarts at 1 per lesson, so (lesson_id, line_id) is the unique key.
 -- flag: 1 = line introduces a new word (the trainer only quizzes these); 0 = review-only.
 CREATE TABLE IF NOT EXISTS lesson_lines (
     id             SERIAL PRIMARY KEY,
-    lesson_id      VARCHAR(100) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
+    lesson_id      VARCHAR(100) REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
     line_id        INTEGER,
     speaker        VARCHAR(50),
     content        TEXT,
@@ -180,7 +199,7 @@ CREATE TABLE IF NOT EXISTS lesson_vocab_info (
     lesson_id VARCHAR(100),
     cn        VARCHAR(100),
     PRIMARY KEY (lesson_id, cn),
-    CONSTRAINT fk_passage  FOREIGN KEY (lesson_id) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
+    CONSTRAINT fk_passage  FOREIGN KEY (lesson_id) REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
     CONSTRAINT fk_pv_vocab FOREIGN KEY (cn)        REFERENCES vocabulary(cn)             ON DELETE CASCADE
 );
 
@@ -299,7 +318,7 @@ CREATE TABLE IF NOT EXISTS user_lesson_milestone (
 -- serves (user_id, lesson_id) lookups.
 CREATE TABLE IF NOT EXISTS user_saved_word (
     user_id    BIGINT       REFERENCES users(id)                  ON DELETE CASCADE,
-    lesson_id  VARCHAR(100) REFERENCES lesson_passages(lesson_id) ON DELETE CASCADE,
+    lesson_id  VARCHAR(100) REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
     cn         VARCHAR(100) REFERENCES vocabulary(cn)             ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, lesson_id, cn)
@@ -527,10 +546,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS ui_language  TEXT DEFAULT 'en';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(30) NOT NULL DEFAULT 'student'
     REFERENCES roles(name) ON UPDATE CASCADE;
 
-ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS book_code VARCHAR(20);
-ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS title_en  VARCHAR(255);
-ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS title_vn  VARCHAR(255);
-ALTER TABLE lesson_passages ADD COLUMN IF NOT EXISTS content   JSONB;
+ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS book_code VARCHAR(20);
+ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS title_en  VARCHAR(255);
+ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS title_vn  VARCHAR(255);
+ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS content   JSONB;
 ALTER TABLE lesson_lines    ADD COLUMN IF NOT EXISTS flag      SMALLINT DEFAULT 1;
 
 ALTER TABLE user_lesson_part_progress ADD COLUMN IF NOT EXISTS score_pct SMALLINT;

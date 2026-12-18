@@ -5,7 +5,7 @@ SQLAlchemy ORM model for the `lesson_lines` table.
 
 Schema (created by migrate_lessons.py):
     id              SERIAL PRIMARY KEY
-    passage_id      VARCHAR(100) FK → lesson_passages(passage_id) ON DELETE CASCADE
+    passage_id      VARCHAR(100) FK → lesson_info(passage_id) ON DELETE CASCADE
     line_id         INT                    -- ordering within the passage
     speaker         VARCHAR(50)
     content         TEXT                   -- Chinese text of the line
@@ -29,7 +29,7 @@ class LessonLine(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
+        ForeignKey("lesson_info.lesson_id", ondelete="CASCADE"),
         nullable=False,
     )
     line_id = Column(Integer, nullable=True)

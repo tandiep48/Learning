@@ -1,7 +1,7 @@
 """
 routes/passage_crud_routes.py
 -------------------------------
-CRUD API Blueprint for `lesson_passages` + `lesson_lines`.
+CRUD API Blueprint for `lesson_info` + `lesson_lines`.
 
 Every endpoint requires a role permission (see routes.auth.permissions).
 

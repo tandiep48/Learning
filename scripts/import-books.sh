@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Import the cover-book lessons (AML, CHE, ...) into lesson_passages/lesson_lines
+# Import the cover-book lessons (AML, CHE, ...) into lesson_info/lesson_lines
 # on a Linux host, using the app's venv. Safe to re-run — a passage's lines are
 # fully replaced each apply.
 #

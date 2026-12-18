@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Import the cover-book lessons into lesson_passages + lesson_lines.
+Import the cover-book lessons into lesson_info + lesson_lines.
 
 The 15 topic "books" (AML, CHE, ...) reuse the existing lesson tables. Each book has a
 JSON file (a list of passages) in content_info/Final/{CODE}.json with passage_id of the
@@ -158,7 +158,7 @@ def import_metadata(session, xlsx_path, codeset):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Import cover-book lessons into lesson_passages/lesson_lines.")
+    parser = argparse.ArgumentParser(description="Import cover-book lessons into lesson_info/lesson_lines.")
     parser.add_argument("--source", default=DEFAULT_SOURCE, help=f"folder holding {{CODE}}.json (default: {DEFAULT_SOURCE})")
     parser.add_argument("--xlsx", default="", help="content_info.xlsx for book names + lesson titles (default: <source>/../content_info.xlsx)")
     parser.add_argument("--codes", default="", help="comma-separated subset of book codes (default: all 15)")

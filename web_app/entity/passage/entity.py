@@ -1,7 +1,8 @@
 """
 entity/passage_entity.py
 -------------------------
-SQLAlchemy ORM model for the `lesson_passages` table.
+SQLAlchemy ORM model for the `lesson_info` table (renamed from `lesson_passages`;
+see schema_sql_file/rename_lesson_passages_to_lesson_info.sql).
 
 Columns:
     passage_id  VARCHAR(100) PRIMARY KEY   -- e.g. "H1_1_1" or "AML_1_1"
@@ -21,7 +22,7 @@ from entity.database import Base
 
 
 class LessonPassage(Base):
-    __tablename__ = "lesson_passages"
+    __tablename__ = "lesson_info"
 
     lesson_id = Column(String(100), primary_key=True)
     hsk_level = Column(String(10), nullable=True)

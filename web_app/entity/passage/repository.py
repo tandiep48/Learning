@@ -1,7 +1,7 @@
 """
 repository/passage_repository.py
 ----------------------------------
-All database operations for `lesson_passages` and `lesson_lines`
+All database operations for `lesson_info` and `lesson_lines`
 using SQLAlchemy.
 
 Design note:

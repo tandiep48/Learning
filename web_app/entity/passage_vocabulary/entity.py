@@ -4,7 +4,7 @@ entity/passage_vocabulary_entity.py
 SQLAlchemy ORM model for the `passage_vocabulary` join table.
 
 Schema reference (schema.sql):
-    passage_id  VARCHAR(100)   -- FK → lesson_passages(passage_id)  ON DELETE CASCADE
+    passage_id  VARCHAR(100)   -- FK → lesson_info(passage_id)  ON DELETE CASCADE
     cn          VARCHAR(100)   -- FK → vocabulary(cn)               ON DELETE CASCADE
     PRIMARY KEY (passage_id, cn)
 
@@ -21,7 +21,7 @@ class PassageVocabulary(Base):
 
     lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
+        ForeignKey("lesson_info.lesson_id", ondelete="CASCADE"),
         primary_key=True,
     )
     cn = Column(
