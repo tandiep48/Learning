@@ -1,26 +1,39 @@
 # Project Overview
 
-E-learning platform focused on Chinese language education.
-**Important Architecture Note:** The project is currently transitioning from a Flask/Jinja frontend to a Next.js frontend. Flask will eventually become a purely backend API.
+YiChinese: an e-learning platform for Chinese (HSK 1–9). This repo (`Learning/`) is the **JSON-only Flask API**. Jinja templates and `static/` have been removed; every UI lives in a sibling repo:
+
+| Client | Location | Talks to the API via |
+| --- | --- | --- |
+| Learner + admin web (Next.js, basePath `/manage`) | `../yi-chinese-manage` (separate git repo) | Session cookie, `credentials: "include"` |
+| Mobile app (Flutter) | `../chinese_learning` | `Authorization: Bearer <token>` |
+
+Work only inside `Learning/` unless the request explicitly names another repo.
 
 # Tech Stack
 
-- **Backend:** Python (Flask)
-- **Frontend (Current):** HTML, CSS, JavaScript (Jinja templating)
-- **Frontend (Future):** Next.js (Ignore Next.js specific directories unless explicitly instructed to work on them)
-- **Database:** PostgreSQL (using SQLAlchemy)
+- **API:** Python 3.12, Flask, Flask-Login, Flask-SocketIO, Flask-Limiter, Pydantic v2
+- **Database:** PostgreSQL via SQLAlchemy ORM (`web_app/entity/database.py`)
+- **Media:** Google Cloud Storage (`service/gcs_service.py`); Flask routes only `redirect` to GCS URLs
+- **Speech check:** Vosk (`models/vosk-model-small-cn-0.22`) + ffmpeg
+- **Prod:** Docker, `gunicorn -k eventlet`, deployed to GCE by `.github/workflows/deploy.yml` on push to `main_2.0`
 
 # Global Execution Rules
 
-When processing requests, strictly adhere to the following workflow and communication constraints:
+## 1. Clarify Intent Before Planning
 
-## 1. Pre-Execution & Strategy
+Every plan starts from a **clear intent**: you can state in one sentence _what_ changes, _for whom_ (learner, admin, mobile, DB), and _what done looks like_. When you cannot, ask before planning or writing code.
 
-Do not blindly write code. Analyze the request and ask for clarification if:
+Ask the user (batch all questions into one message, each with your recommended answer) when any of these hold:
 
-- The requested feature's implementation strategy is ambiguous.
-- The feature conflicts with or duplicates existing functionality.
-- The implementation requires third-party services, subscriptions, or manual human setup.
+- The goal, user-facing outcome, or acceptance criteria are vague ("improve", "fix up", "make better", "clean").
+- The request admits two or more reasonable implementation strategies with different trade-offs.
+- It duplicates or conflicts with existing functionality (search `entity/` and `routes/` first, and name what you found).
+- It changes an API contract consumed by `yi-chinese-manage` or `chinese_learning` (URL, request body, response shape, auth).
+- It touches the DB schema, deletes data, or needs a migration / seed SQL.
+- It needs third-party services, paid subscriptions, credentials, or manual human setup.
+- Scope is unclear: which HSK levels, which roles, which clients, learner vs. admin API.
+
+Proceed without asking only when the intent is clear and the change is local (a bug with an obvious fix, a rename, a test for existing code you were asked to test).
 
 ## 2. Communication Constraints
 
@@ -31,35 +44,146 @@ Do not blindly write code. Analyze the request and ask for clarification if:
 ## 3. Coding Standards
 
 - **Performance:** Prioritize optimal performance and readability in all code structures.
-- **Database Queries:** The existing codebase contains a mix of SQLAlchemy and standard SQL. For all **new** code or updates, use SQLAlchemy ORM methods exclusively. Avoid raw SQL strings.
-- **Testing:** Always write unit tests for **new** code and ensure the functions execute successfully. For **old/existing** code, only write or update tests if explicitly requested.
+- **Database Queries:** Use SQLAlchemy ORM methods exclusively in new or updated code. Raw SQL survives only in legacy spots (`entity/record/`, `scripts/`); convert it when you touch it.
+- **Layering:** Follow the entity layering below. Routes never touch `SessionLocal` or ORM objects directly.
+- **Testing:** Always write unit tests for **new** code and ensure they pass. For **old/existing** code, only write or update tests if explicitly requested.
 - **Housekeeping:** When modifying files in a directory, clean up unused imports, dead code, or unneeded items within that specific scope.
+
+# Architecture
+
+## Request flow (layering)
+
+`routes/<domain>/*_routes.py` → `entity/<model>/service.py` → `entity/<model>/repository.py` → `entity/<model>/entity.py`
+
+| Layer | Responsibility |
+| --- | --- |
+| `entity.py` | SQLAlchemy model on `entity.database.Base` |
+| `repository.py` | DB queries only; receives a session |
+| `service.py` | Validation (`entity/validation.py` helpers), session lifecycle (`SessionLocal` commit / rollback / `remove()`), returns **plain dicts**; raises `<Model>ServiceError` with `status_code` |
+| `schemas.py` | Pydantic v2 request models (e.g. `VocabQuery`) |
+| `routes/` | Blueprint; parses body with `routes/validation.parse_body`, maps `ServiceError` to JSON |
+
+Response envelope everywhere: `{"success": true, "data": ...}` or `{"success": false, "error": "...", "details"?: ...}` (422 for schema failures, 401 signed-out, 403 missing permission).
+
+## Adding an endpoint / feature
+
+1. Model + repository + service + (schemas) under `entity/<model>/`; export from its `__init__.py`.
+2. Blueprint under `routes/<domain>/`; export from its `__init__.py`.
+3. Register the blueprint in `web_app/app.py`.
+4. Admin blueprints: prefix `/api/admin/<resource>` and call `guard_admin_blueprint(bp, "<resource>")` (`routes/auth/permissions.py`: GET / `POST .../query` → `read`, DELETE → `delete`, other writes → `write`).
+5. Heavy routes: apply `limiter` / `HEAVY_LIMIT` from `service/rate_limit.py`.
+6. Tests in `tests/entity/` (service/repository) and `tests/routes/` (blueprint).
+
+## Auth
+
+- Web: Flask-Login session cookie. Mobile: signed bearer token (`service/token_service.py`), loaded by `request_loader` in `app.py`, so any `@login_required` route accepts both.
+- Unauthenticated requests return JSON 401 (no login page).
+- Roles/permissions: `entity/role/`; permission strings are `<resource>:read|write|delete`, plus `manage:access`. Roles: `student`, `editor` (content), `analyst` (only `student_progress:read`), `admin`.
+
+## Runtime gotchas
+
+- Prod runs under eventlet: `app.py` applies the `psycogreen` patch before any DB import, and `entity/database.py` uses `NullPool`. Keep both; a pooled engine causes 504 gateway timeouts.
+- `get_session()` is a generator; services use `SessionLocal()` + `SessionLocal.remove()` directly.
+- CORS allows only origins in `FRONTEND_ORIGIN` (comma-separated) with credentials.
 
 # Project Structure
 
 ```text
 Learning/
-├── app.py                     # Main application entry point
-├── db.py                      # Database connection and queries
-├── competition_socket.py      # WebSocket setup
-├── number_part.py             # Hardcoded lesson render (HSK 1 - Lesson 5)
-├── requirements.txt           # Python dependencies
-├── env.example                # Environment variables template
+├── CLAUDE.md
+├── FE_CHANGES_FROM_DEV.md      # Port list: legacy Jinja features still to rebuild in Next.js, with API contracts
+├── FRONTEND_GUIDELINES.md      # Legacy Jinja design system (colors, layout); reference when porting UI
+├── .github/workflows/deploy.yml
 ├── schema_sql_file/
-│   └── schema.sql
+│   ├── schema.sql              # Full schema, grouped by domain
+│   ├── insert_hsk_v3_*.sql     # HSK v3 seed data (grammar, lesson lines, vocab info, translation)
+│   ├── rename_*.sql            # One-off migrations
+│   ├── update_schema.py
+│   ├── set_user_role.py        # Grant a role to a user
+│   └── change_password.py
 ├── scripts/
-│   ├── run-dev.bat            # Local dev runner (Windows)
-│   ├── run-dev.ps1            # Local dev runner (PowerShell)
-│   ├── run-pre-dev.ps1        # Pre-dev setup (PowerShell)
-│   ├── run-pre-dev.bat        # Run when requirements.txt changes (Windows)
-│   ├── run-pre-prod.sh        # Pre-production setup (Shell)
-│   └── run-prod.sh            # Run when requirements.txt changes (Production)
-└── web_app/
-    ├── routes/                # Python routing files
-    ├── service/               # Shared services (e.g., i18n_service, gcs_service)
-    ├── static/                # JS and CSS assets
-    ├── template/              # HTML/Jinja templates
-    ├── entity/                # Refactor target: Grouped per model (entity/<model>/ containing entity.py, repository.py, service.py)
-    ├── models/                # Speech-to-text transcription models
-    └── tests/                 # Dedicated testing directory
+│   ├── run-pre-dev.ps1 / .bat  # Create web_app/.venv (Python 3.12) + install requirements
+│   ├── run-dev.ps1 / .bat      # Start the dev server (python app.py)
+│   ├── run-pre-prod.sh / run-prod.sh
+│   └── import-books.sh
+└── web_app/                    # App root: imports are relative to here (`from entity...`, `from routes...`)
+    ├── app.py                  # Flask app, CORS, Flask-Login, blueprint registration, GCS media redirects
+    ├── number_part.py          # Hardcoded HSK 1 Lesson 5 (numbers) vocab, used by lesson/vocab routes
+    ├── Dockerfile, docker-entrypoint.sh, requirements.txt, .env.example
+    ├── entity/
+    │   ├── database.py         # Engine (NullPool), Base, SessionLocal
+    │   ├── validation.py       # Shared field validators, HSK_LEVELS
+    │   ├── query_schemas.py    # Shared Pydantic query/pagination models
+    │   └── <model>/            # entity.py, repository.py, service.py, schemas.py
+    ├── routes/
+    │   ├── validation.py       # parse_body / RequestValidationError
+    │   └── <domain>/           # *_routes.py (learner) and *_crud_routes.py (admin)
+    ├── service/                # Cross-cutting services (see below)
+    ├── scripts/                # One-off data import/update scripts
+    ├── i18n/                   # en.json, vi.json
+    ├── models/                 # Vosk speech-to-text model
+    └── tests/                  # entity/, routes/, service/ + a few top-level route tests
 ```
+
+## Entities (`web_app/entity/`)
+
+| Model | Purpose |
+| --- | --- |
+| `book` | Topic book metadata (`book_code` e.g. `AML`, localized names) |
+| `passage`, `lesson_line`, `passage_vocabulary` | Lessons (passages), their lines, and their vocab links |
+| `learning_unit` | Question-bank unit → its words; feeds the practice recommender |
+| `vocabulary` | Dictionary words; `pinyin_search.py` for pinyin lookup. Use this, never `chinese_dict` (does not exist) |
+| `sematic_difficulty` | Per-word semantic difficulty score (table name misspelled `sematic_diffculty` in DB; keep verbatim) |
+| `chinese_stroke_info` | Stroke-order data |
+| `grammar_rule`, `grammar_context` | Grammar points and their example contexts |
+| `translation` | Multilingual translations of lesson content |
+| `question` | Practice/quiz questions |
+| `learning` | Read-only learner state: mastered, unsure, review, hard words, recommendations |
+| `progress`, `record` | Practice/lesson progress records (record still has raw SQL) |
+| `user_learning_state`, `user_lesson_milestone`, `user_lesson_part_progress`, `user_saved_word` | Per-user progress and saved words |
+| `competition` | Learn Together rooms (vocab / lesson / book modes) |
+| `user`, `role` | Accounts, roles, permissions |
+| `support` | Support tickets |
+
+## Routes (`web_app/routes/`)
+
+| Prefix | Blueprint(s) | Audience |
+| --- | --- | --- |
+| `/api/vocab` | `vocab_bp` | Learner: vocab study, review, speaking check |
+| `/api/lesson` | `lesson_bp` | Learner: lessons, lesson trainer tasks, milestones |
+| `/api/practice` | `practice_bp` | Learner: practice sessions |
+| `/api/competition` | `competition_bp` (+ Socket.IO in `service/competition_socket.py`) | Learn Together |
+| `/api/translation`, `/api/i18n`, `/api/chinese_stroke_info` | read endpoints | Learner |
+| `/api/support` | `support_bp` | Learner |
+| `/api/auth` | `auth_bp` | Login, register, logout, `me`, mobile `token` |
+| `/api/user` | `user_bp` | Profile, stats, preferences (font, script, UI language), change password |
+| `/api/admin/{vocab,user,passage,question,book,grammar_rule,grammar_context,support}` | `*_crud_bp` | Admin (permission-guarded) |
+| `/api/admin/passage/<id>/lines`, `/api/admin/passage/<id>/vocabulary` | `passage_line_crud_bp`, `passage_vocab_crud_bp` | Admin |
+| `/practice_image`, `/practice_audio`, `/audio`, `/lesson_audio`, `/lesson-image`, `/lesson-cover` | `app.py` | GCS redirects |
+
+## Services (`web_app/service/`)
+
+| File | Purpose |
+| --- | --- |
+| `competition_socket.py` | Socket.IO events for Learn Together rooms |
+| `gcs_service.py` | Builds GCS URLs for audio/images/covers |
+| `i18n_service.py` | Current UI language (`get_current_lang`) |
+| `lesson_task_service.py` | Lesson trainer task sampling and HSK-level normalization |
+| `rate_limit.py` | Flask-Limiter setup, `limiter`, `HEAVY_LIMIT` |
+| `token_service.py` | Signed mobile bearer tokens |
+
+# Commands (run from `web_app/`)
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests
+```
+
+Tests use no `conftest.py`: each file appends `web_app/` to `sys.path`, builds a fresh Flask app per fixture, and monkeypatches services so no DB is touched. Follow that pattern.
+
+# Keeping This File Current
+
+When a change adds, removes, or renames an entity, blueprint, URL prefix, service, script, or env var, update the matching table above in the same task.

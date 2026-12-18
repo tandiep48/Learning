@@ -38,8 +38,9 @@ class UserServiceError(Exception):
 
 _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _MIN_PASSWORD_LEN = 8
-_MAX_PASSWORD_LEN = 255
+MAX_PASSWORD_LEN = 255
 _MIN_LEVEL, _MAX_LEVEL = 1, 6
+MAX_USERNAME_LEN = 50
 
 
 def _clamp_page_size(page_size: int) -> int:
@@ -50,12 +51,21 @@ def _clamp_page(page: int) -> int:
     return max(1, page)
 
 
+def has_forbidden_chars(value: str) -> bool:
+    """True if `value` contains whitespace, control or invisible characters."""
+    return any(ch.isspace() or not ch.isprintable() for ch in value)
+
+
 def _validate_username(username: str) -> str:
+    if username is not None and not isinstance(username, str):
+        raise UserServiceError("Field 'username' must be a string.")
     name = (username or "").strip()
     if not name:
         raise UserServiceError("Field 'username' is required.")
-    if len(name) > 50:
-        raise UserServiceError("Field 'username' must be 50 characters or fewer.")
+    if len(name) > MAX_USERNAME_LEN:
+        raise UserServiceError(f"Field 'username' must be {MAX_USERNAME_LEN} characters or fewer.")
+    if has_forbidden_chars(name):
+        raise UserServiceError("Field 'username' must not contain spaces.")
     return name
 
 
@@ -89,8 +99,10 @@ def _validate_password(password) -> str:
         raise UserServiceError("Field 'password' is required.")
     if len(password) < _MIN_PASSWORD_LEN:
         raise UserServiceError(f"Field 'password' must be at least {_MIN_PASSWORD_LEN} characters.")
-    if len(password) > _MAX_PASSWORD_LEN:
-        raise UserServiceError(f"Field 'password' must be {_MAX_PASSWORD_LEN} characters or fewer.")
+    if len(password) > MAX_PASSWORD_LEN:
+        raise UserServiceError(f"Field 'password' must be {MAX_PASSWORD_LEN} characters or fewer.")
+    if has_forbidden_chars(password):
+        raise UserServiceError("Field 'password' must not contain spaces.")
     return password
 
 

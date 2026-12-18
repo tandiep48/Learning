@@ -30,6 +30,8 @@
     },
     "flash": {
         "invalid_login": "Tên đăng nhập hoặc mật khẩu không đúng",
+        "username_no_spaces": "Tên đăng nhập không được chứa khoảng trắng",
+        "password_no_spaces": "Mật khẩu không được chứa khoảng trắng",
         "fill_all_fields": "Vui lòng điền đầy đủ thông tin",
         "database_error": "Lỗi cơ sở dữ liệu",
         "user_exists": "Tên đăng nhập hoặc Email đã tồn tại",

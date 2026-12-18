@@ -11,12 +11,45 @@ lifecycle (commit/rollback/remove) is owned by the service layer.
 from sqlalchemy import select, func, distinct, case, union_all, cast, insert, literal, BigInteger
 from sqlalchemy.orm import Session
 
-from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord
+from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord, live_records
 
 # A single answer can't realistically take longer than this. Larger values are
 # idle time (task left open in a background tab), so they're clamped before
 # summing — otherwise one abandoned task inflates a day's total by hours.
 PER_ANSWER_MS_CAP = 300_000  # 5 minutes
+
+
+def learned_words(user_ids):
+    """Subquery of (user_id, word) for every word the given users have fully learned:
+    typing, listen and meaning all correct in round 1 on the last day they tried it."""
+    successful_modes = func.count(
+        distinct(case((VocabRecord.is_correct.is_(True), VocabRecord.mode)))
+    ).label("successful_modes")
+    attempt_date = func.date(VocabRecord.updated_at)
+    daily_attempts = (
+        select(
+            VocabRecord.user_id,
+            VocabRecord.word,
+            successful_modes,
+            func.row_number().over(
+                partition_by=(VocabRecord.user_id, VocabRecord.word),
+                order_by=attempt_date.desc(),
+            ).label("rn"),
+        )
+        .where(
+            VocabRecord.mode.in_(["typing", "listen", "meaning"]),
+            VocabRecord.round_num == 1,
+            VocabRecord.user_id.in_(user_ids),
+            VocabRecord.is_old_data.is_(False),
+        )
+        .group_by(VocabRecord.user_id, VocabRecord.word, attempt_date)
+        .subquery("daily_attempts")
+    )
+    return (
+        select(daily_attempts.c.user_id, daily_attempts.c.word)
+        .where(daily_attempts.c.rn == 1, daily_attempts.c.successful_modes == 3)
+        .subquery("learned_words")
+    )
 
 
 class RecordRepository:
@@ -34,38 +67,8 @@ class RecordRepository:
         Words fully learned by the user (3 correct modes in round 1), latest
         mastery day per word only.
         """
-        successful_modes = func.count(
-            distinct(case((VocabRecord.is_correct.is_(True), VocabRecord.mode)))
-        ).label("successful_modes")
-        daily_attempts = (
-            select(
-                VocabRecord.word.label("word"),
-                func.date(VocabRecord.updated_at).label("attempt_date"),
-                successful_modes,
-            )
-            .where(
-                VocabRecord.mode.in_(["typing", "listen", "meaning"]),
-                VocabRecord.round_num == 1,
-                VocabRecord.user_id == user_id,
-            )
-            .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
-            .cte("daily_attempts")
-        )
-
-        rn = func.row_number().over(
-            partition_by=daily_attempts.c.word,
-            order_by=daily_attempts.c.attempt_date.desc(),
-        ).label("rn")
-        latest_status = select(
-            daily_attempts.c.word,
-            daily_attempts.c.successful_modes,
-            rn,
-        ).subquery("latest_status")
-
-        stmt = select(latest_status.c.word).where(
-            latest_status.c.rn == 1, latest_status.c.successful_modes == 3
-        )
-        return [row[0] for row in self.session.execute(stmt).all()]
+        learned = learned_words([user_id])
+        return [row[0] for row in self.session.execute(select(learned.c.word)).all()]
 
     def get_learned_words_last_3_days(self, user_id):
         """
@@ -84,7 +87,7 @@ class RecordRepository:
             .where(
                 VocabRecord.mode.in_(["typing", "listen", "meaning"]),
                 VocabRecord.round_num == 1,
-                VocabRecord.user_id == user_id,
+                *live_records(VocabRecord, user_id),
             )
             .group_by(VocabRecord.word, func.date(VocabRecord.updated_at))
             .cte("daily_attempts")
@@ -140,7 +143,7 @@ class RecordRepository:
                     func.coalesce(model.response_time_ms, 0),
                     literal(PER_ANSWER_MS_CAP),
                 ).label("ms"),
-            ).where(model.user_id == user_id)
+            ).where(*live_records(model, user_id))
 
         all_time = union_all(
             _per_table(VocabRecord),
@@ -166,7 +169,7 @@ class RecordRepository:
             select(
                 func.count(),
                 cast(func.coalesce(func.sum(model.response_time_ms), 0), BigInteger),
-            ).where(model.user_id == user_id)
+            ).where(*live_records(model, user_id))
         ).first()
         return (int(row[0] or 0), int(row[1] or 0))
 
@@ -193,7 +196,7 @@ class RecordRepository:
     def has_vocab_history(self, user_id) -> bool:
         """True if the user has any vocab_records entries."""
         return self.session.execute(
-            select(VocabRecord.id).where(VocabRecord.user_id == user_id).limit(1)
+            select(VocabRecord.id).where(*live_records(VocabRecord, user_id)).limit(1)
         ).first() is not None
 
     def get_lesson_progress_by_mode(self, user_id, passage_ids):
@@ -207,7 +210,7 @@ class RecordRepository:
                 func.coalesce(func.sum(case((LessonRecord.is_correct, 1), else_=0)), 0).label("correct"),
                 cast(func.coalesce(func.sum(LessonRecord.response_time_ms), 0), BigInteger).label("time_ms"),
             )
-            .where(LessonRecord.user_id == user_id, LessonRecord.lesson_id.in_(passage_ids))
+            .where(*live_records(LessonRecord, user_id), LessonRecord.lesson_id.in_(passage_ids))
             .group_by(LessonRecord.mode)
             .order_by(LessonRecord.mode)
         ).all()

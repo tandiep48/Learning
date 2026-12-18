@@ -18,7 +18,7 @@ from entity.passage.entity import LessonPassage
 from entity.lesson_line.entity import LessonLine  # noqa: F401  (registers the mapper LessonPassage.lines references)
 from entity.passage_vocabulary.entity import PassageVocabulary
 from entity.user_lesson_part_progress.entity import UserLessonPartProgress
-from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord
+from entity.record.entity import VocabRecord, LessonRecord, PracticeRecord, live_records
 
 
 class UserRepository:
@@ -93,7 +93,9 @@ class UserRepository:
             is not None
         )
 
-    def get_level_progress_by_level(self, user_id: int, learned_words: set) -> dict:
+    def get_level_progress_by_level(
+        self, user_id: int, learned_words: set, levels=range(1, 7)
+    ) -> dict:
         """
         Return, per HSK level, the lesson-trainer completion and vocab-mastery
         progress needed to decide whether the user has passed that level.
@@ -155,7 +157,7 @@ class UserRepository:
                 words_by_level[row.lvl] = (row.total_words or 0, row.mastered_words or 0)
 
         progress = {}
-        for level in range(1, 7):
+        for level in levels:
             lesson_total, lesson_done = parts_by_level.get(level, (0, 0))
             word_total, word_done = words_by_level.get(level, (0, 0))
             progress[level] = {
@@ -184,7 +186,7 @@ class UserRepository:
                     model.mode,
                     func.coalesce(func.sum(model.response_time_ms), 0),
                 )
-                .filter(model.user_id == user_id, model.response_time_ms.isnot(None))
+                .filter(*live_records(model, user_id), model.response_time_ms.isnot(None))
                 .group_by(model.mode)
                 .order_by(model.mode)
                 .all()
