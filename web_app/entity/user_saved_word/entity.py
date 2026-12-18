@@ -6,7 +6,7 @@ list, one row per (user, passage, word) they saved.
 
 Schema reference (schema.sql):
     user_id     BIGINT       -- FK → users(id)                    ON DELETE CASCADE
-    passage_id  VARCHAR(100) -- FK → lesson_passages(passage_id)  ON DELETE CASCADE
+    passage_id  VARCHAR(100) -- FK → lesson_info(passage_id)  ON DELETE CASCADE
     cn          VARCHAR(100) -- FK → vocabulary(cn)               ON DELETE CASCADE
     created_at  TIMESTAMPTZ
     PRIMARY KEY (user_id, passage_id, cn)
@@ -26,7 +26,7 @@ class UserSavedWord(Base):
     )
     lesson_id = Column(
         String(100),
-        ForeignKey("lesson_passages.lesson_id", ondelete="CASCADE"),
+        ForeignKey("lesson_info.lesson_id", ondelete="CASCADE"),
         primary_key=True,
     )
     cn = Column(

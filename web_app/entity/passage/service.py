@@ -1,7 +1,7 @@
 """
 service/passage_service.py
 ----------------------------
-Business logic and validation for the Passage (lesson_passages + lesson_lines)
+Business logic and validation for the Passage (lesson_info + lesson_lines)
 CRUD API.
 
 Responsibilities:

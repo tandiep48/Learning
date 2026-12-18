@@ -106,7 +106,7 @@ class ProgressRepository:
         }
 
     # ------------------------------------------------------------------
-    # Lesson/book browsing (lesson_passages, books, lesson_vocab_info)
+    # Lesson/book browsing (lesson_info, books, lesson_vocab_info)
     # ------------------------------------------------------------------
 
     def get_passage_vocab_rows(self, hsk_level):

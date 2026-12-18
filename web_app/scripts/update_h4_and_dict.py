@@ -4,7 +4,7 @@ Production data update: refresh the HSK 4 lessons and the word dictionary.
 
 Two inputs, run together in one transaction:
 
-  1. H4_flag.json  -> lesson_passages + lesson_lines (HSK 4).
+  1. H4_flag.json  -> lesson_info + lesson_lines (HSK 4).
      Each H4 passage's lines are fully replaced from the JSON (delete + insert),
      so re-running yields the same result. Passages are upserted with
      hsk_level = 'HSK4'; regular HSK 1-3/5-7 and book passages are never touched.
