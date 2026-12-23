@@ -98,6 +98,10 @@ Learning/
 │   ├── schema.sql              # Full schema, grouped by domain
 │   ├── insert_hsk_v3_*.sql     # HSK v3 seed data (grammar, lesson lines, vocab info, translation)
 │   ├── rename_*.sql            # One-off migrations
+│   ├── clear_old_hsk_progress.sql # One-off: clears progress on the old HSK lessons, run before migrate_vocabulary.py
+│   ├── delete_empty_hsk_parts.sql # Deletes old HSK lesson parts that have no lines, words or content
+│   ├── clear_old_hsk_titles.sql # Clears the titles HSK 1-6 parts kept from the old lessons
+│   ├── link_saved_words_to_senses.sql # One-off, after migrate_vocabulary.py: keys user_saved_word by sense (word_id), one row per sense of each old saved word
 │   ├── update_schema.py
 │   ├── set_user_role.py        # Grant a role to a user
 │   └── change_password.py
@@ -119,10 +123,10 @@ Learning/
     │   ├── validation.py       # parse_body / RequestValidationError
     │   └── <domain>/           # *_routes.py (learner) and *_crud_routes.py (admin)
     ├── service/                # Cross-cutting services (see below)
-    ├── scripts/                # One-off data import/update scripts
+    ├── scripts/                # One-off data import/update scripts; clean_vocabulary.py cleans the vocabulary CSV, approve_vocabulary_senses.py turns reviewed fixes into its overrides, migrate_vocabulary.py loads the result into `vocabulary`, drops the two old tables, links each lesson word to its sense and sets the HSK levels (trial run unless `--apply`)
     ├── i18n/                   # en.json, vi.json
     ├── models/                 # Vosk speech-to-text model
-    └── tests/                  # entity/, routes/, service/ + a few top-level route tests
+    └── tests/                  # entity/, routes/, scripts/, service/ + a few top-level route tests
 ```
 
 ## Entities (`web_app/entity/`)
@@ -130,17 +134,16 @@ Learning/
 | Model | Purpose |
 | --- | --- |
 | `book` | Topic book metadata (`book_code` e.g. `AML`, localized names) |
-| `passage`, `lesson_line`, `passage_vocabulary` | Lessons (passages), their lines, and their vocab links |
+| `passage`, `lesson_line`, `passage_vocabulary` | Lessons (passages), their lines, and their vocab links (`lesson_vocab_info`, one row per sense: `word_id`) |
 | `learning_unit` | Question-bank unit → its words; feeds the practice recommender |
-| `vocabulary` | Dictionary words; `pinyin_search.py` for pinyin lookup. Use this, never `chinese_dict` (does not exist) |
-| `sematic_difficulty` | Per-word semantic difficulty score (table name misspelled `sematic_diffculty` in DB; keep verbatim) |
-| `chinese_stroke_info` | Stroke-order data |
+| `vocabulary` | Dictionary words, one row per sense, so `cn` is not unique; `cards.word_cards` gives one card per word; `hsk_level` is read-only and comes from the lessons (`levels.py`: call `VocabRepository.refresh_levels` after changing `lesson_vocab_info`); `pinyin_search.py` for pinyin lookup. Use this, never `chinese_dict` (does not exist) |
 | `grammar_rule`, `grammar_context` | Grammar points and their example contexts |
 | `translation` | Multilingual translations of lesson content |
 | `question` | Practice/quiz questions |
-| `learning` | Read-only learner state: mastered, unsure, review, hard words, recommendations |
+| `learning` | Read-only learner state: mastered, unsure, review, recommendations |
 | `progress`, `record` | Practice/lesson progress records (record still has raw SQL) |
-| `user_learning_state`, `user_lesson_milestone`, `user_lesson_part_progress`, `user_saved_word` | Per-user progress and saved words |
+| `user_learning_state`, `user_lesson_milestone`, `user_lesson_part_progress` | Per-user progress |
+| `user_saved_word` | Senses a user saved from a book lesson: one row per `word_id` (`cn` repeats its word). `/api/vocab/saved` takes `{lesson_id, word_id}`; `/api/vocab/lookup-batch` lists each word's `senses` to pick from |
 | `competition` | Learn Together rooms (vocab / lesson / book modes) |
 | `user`, `role` | Accounts, roles, permissions |
 | `support` | Support tickets |
@@ -153,7 +156,7 @@ Learning/
 | `/api/lesson` | `lesson_bp` | Learner: lessons, lesson trainer tasks, milestones |
 | `/api/practice` | `practice_bp` | Learner: practice sessions |
 | `/api/competition` | `competition_bp` (+ Socket.IO in `service/competition_socket.py`) | Learn Together |
-| `/api/translation`, `/api/i18n`, `/api/chinese_stroke_info` | read endpoints | Learner |
+| `/api/translation`, `/api/i18n` | read endpoints | Learner |
 | `/api/support` | `support_bp` | Learner |
 | `/api/auth` | `auth_bp` | Login, register, logout, `me`, mobile `token` |
 | `/api/user` | `user_bp` | Profile, stats, preferences (font, script, UI language), change password |
