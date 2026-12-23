@@ -90,31 +90,17 @@ CREATE TABLE IF NOT EXISTS users (
 -- 2. Vocabulary
 -- ============================================================================
 
+-- One row per sense, so a word (cn) can have several rows.
 CREATE TABLE IF NOT EXISTS vocabulary (
-    id         SERIAL PRIMARY KEY,
-    cn         VARCHAR(100) NOT NULL UNIQUE,
-    pinyin     VARCHAR(100),
-    meaning_en TEXT,
-    meaning_vn TEXT,
-    audio_key  VARCHAR(100),
-    hsk_level  VARCHAR(10),
-    source     VARCHAR(50)
-);
-
-CREATE INDEX IF NOT EXISTS idx_vocab_source ON vocabulary(source);
-CREATE INDEX IF NOT EXISTS idx_vocab_hsk    ON vocabulary(hsk_level);
-
--- Table name typo ("sematic_diffculty") is kept: the ORM maps to it as-is.
-CREATE TABLE IF NOT EXISTS sematic_diffculty (
-    word_id            INTEGER PRIMARY KEY,
-    sematic_difficulty NUMERIC,
-    tags               TEXT,
-    CONSTRAINT fk_sematic_vocab FOREIGN KEY (word_id) REFERENCES vocabulary(id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS chinese_stroke_info (
-    cn                        VARCHAR(255) PRIMARY KEY,
-    zh                        VARCHAR(255),
+    id                        SERIAL PRIMARY KEY,
+    cn                        VARCHAR(100) NOT NULL,
+    pinyin                    VARCHAR(100),
+    meaning_en                TEXT,
+    meaning_vn                TEXT,
+    audio_key                 VARCHAR(100),
+    hsk_level                 VARCHAR(10),
+    source                    VARCHAR(50),
+    zh                        VARCHAR(100),
     total_strokes_cn          INTEGER,
     total_strokes_zh          INTEGER,
     strokes_cn                TEXT,
@@ -124,8 +110,18 @@ CREATE TABLE IF NOT EXISTS chinese_stroke_info (
     strokes_difficult_cn_norm NUMERIC,
     strokes_difficult_zh      NUMERIC,
     strokes_difficult_zh_norm NUMERIC,
-    CONSTRAINT fk_stroke_vocab FOREIGN KEY (cn) REFERENCES vocabulary(cn) ON DELETE CASCADE
+    semantic_difficulty       NUMERIC,
+    semantic_tags             TEXT,
+    freq                      NUMERIC,
+    pos                       VARCHAR(50),
+    tags                      TEXT,
+    corpus_count              INTEGER,
+    CONSTRAINT uq_vocab_id_cn UNIQUE (id, cn)
 );
+
+CREATE INDEX IF NOT EXISTS idx_vocab_cn     ON vocabulary(cn);
+CREATE INDEX IF NOT EXISTS idx_vocab_source ON vocabulary(source);
+CREATE INDEX IF NOT EXISTS idx_vocab_hsk    ON vocabulary(hsk_level);
 
 
 -- ============================================================================
@@ -194,14 +190,18 @@ CREATE TABLE IF NOT EXISTS lesson_lines (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_lesson_lines_passage_line ON lesson_lines(lesson_id, line_id);
 
--- New words of a lesson part.
+-- New words of a lesson part. word_id is the sense it teaches; cn repeats the word of that
+-- sense, because learner records are stored by word.
 CREATE TABLE IF NOT EXISTS lesson_vocab_info (
     lesson_id VARCHAR(100),
-    cn        VARCHAR(100),
-    PRIMARY KEY (lesson_id, cn),
-    CONSTRAINT fk_passage  FOREIGN KEY (lesson_id) REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
-    CONSTRAINT fk_pv_vocab FOREIGN KEY (cn)        REFERENCES vocabulary(cn)             ON DELETE CASCADE
+    cn        VARCHAR(100) NOT NULL,
+    word_id   INTEGER,
+    PRIMARY KEY (lesson_id, word_id),
+    CONSTRAINT fk_passage           FOREIGN KEY (lesson_id)   REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
+    CONSTRAINT fk_lesson_vocab_word FOREIGN KEY (word_id, cn) REFERENCES vocabulary(id, cn)     ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_lesson_vocab_word ON lesson_vocab_info(word_id);
 
 -- Sentence translations for the lesson translation page. translation_id follows
 -- H<level>_<lesson>_<index> (e.g. H1_2_1): a lesson is read with LIKE 'H1_2_%'.
@@ -313,16 +313,21 @@ CREATE TABLE IF NOT EXISTS user_lesson_milestone (
     CONSTRAINT user_lesson_milestone_step_range CHECK (step BETWEEN 1 AND 6)
 );
 
--- Personal word list: words a user saved from a book lesson (cn must already exist in
--- vocabulary). Unioned into the book lesson's word summary. The primary key also
--- serves (user_id, lesson_id) lookups.
+-- Personal word list: the senses a user saved from a book lesson, one row per sense.
+-- word_id is the sense; cn repeats its word, kept in step by the foreign key. Unioned into
+-- the book lesson's word summary. The primary key also serves (user_id, lesson_id) lookups.
+-- Databases that still key it by cn: run link_saved_words_to_senses.sql first.
 CREATE TABLE IF NOT EXISTS user_saved_word (
     user_id    BIGINT       REFERENCES users(id)                  ON DELETE CASCADE,
     lesson_id  VARCHAR(100) REFERENCES lesson_info(lesson_id) ON DELETE CASCADE,
-    cn         VARCHAR(100) REFERENCES vocabulary(cn)             ON DELETE CASCADE,
+    word_id    INTEGER,
+    cn         VARCHAR(100) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, lesson_id, cn)
+    PRIMARY KEY (user_id, lesson_id, word_id),
+    CONSTRAINT fk_saved_word_sense FOREIGN KEY (word_id, cn) REFERENCES vocabulary(id, cn) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_saved_word_word ON user_saved_word(word_id);
 
 -- Lesson trainer answers, one row per answered line.
 CREATE TABLE IF NOT EXISTS lesson_records (
