@@ -17,7 +17,6 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session
 
 from entity.record.entity import VocabRecord, PracticeRecord, live_records
-from entity.vocabulary.entity import Vocabulary
 from entity.question.entity import Question
 from entity.learning_unit.entity import LearningUnit
 
@@ -91,16 +90,10 @@ class LearningRepository:
         return int(self.session.execute(select(func.count()).select_from(mastered)).scalar() or 0)
 
     def get_mastered_words_rows(self, user_id, limit, offset):
-        """One page of mastered words joined to vocabulary for per-word details."""
+        """(word, learned_at) for one page of mastered words."""
         mastered = self._mastered_words_cte(user_id)
         stmt = (
-            select(
-                mastered.c.word, mastered.c.learned_at,
-                Vocabulary.pinyin, Vocabulary.meaning_vn, Vocabulary.meaning_en,
-                Vocabulary.audio_key, Vocabulary.hsk_level,
-            )
-            .select_from(mastered)
-            .outerjoin(Vocabulary, Vocabulary.cn == mastered.c.word)
+            select(mastered.c.word, mastered.c.learned_at)
             .order_by(nullslast(mastered.c.learned_at.desc()), mastered.c.word)
             .limit(limit)
             .offset(offset)

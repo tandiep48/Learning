@@ -13,6 +13,8 @@ repository rows into the plain dicts/lists callers expect.
 from entity.database import SessionLocal
 from entity.learning.repository import LearningRepository
 from entity.record.service import get_learned_words
+from entity.vocabulary.cards import word_cards
+from entity.vocabulary.repository import VocabRepository
 
 
 def get_mastered_words_with_recency(user_id):
@@ -50,20 +52,19 @@ def get_mastered_words_page(user_id, page=1, page_size=24):
         offset = (page - 1) * page_size
 
         rows = repo.get_mastered_words_rows(user_id, page_size, offset)
+        senses = VocabRepository(session).get_by_words([row[0] for row in rows])
+        cards = {card["cn"]: card for card in word_cards(senses)}
+        blank = dict.fromkeys(("pinyin", "meaning_vn", "meaning_en", "audio_key", "hsk_level"), "")
         return {
             "rows": [
                 {
-                    "word": row[0],
-                    "cn": row[0],
-                    "learned_at": row[1].isoformat() if hasattr(row[1], "isoformat") else row[1],
-                    "pinyin": row[2] or "",
-                    "meaning_vn": row[3] or "",
-                    "meaning_en": row[4] or "",
-                    "audio_key": row[5] or "",
-                    "hsk_level": row[6] or "",
-                    "level": row[6] or "",
+                    "word": word,
+                    "cn": word,
+                    "learned_at": learned.isoformat() if hasattr(learned, "isoformat") else learned,
+                    **(card := cards.get(word, blank)),
+                    "level": card["hsk_level"],
                 }
-                for row in rows
+                for word, learned in rows
             ],
             "page": page,
             "page_size": page_size,
