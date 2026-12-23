@@ -3,7 +3,7 @@ entity/learning/repository.py
 ------------------------------
 All database queries for a user's vocabulary-learning state and practice
 history using SQLAlchemy ORM — mastered words, practice recommendations,
-practice sessions, and the unlearned / unsure / hard-word selections.
+practice sessions, and the unlearned / unsure selections.
 
 No raw SQL strings — all queries go through the ORM session. Session
 lifecycle (commit/rollback/remove) is owned by the service layer.
@@ -20,8 +20,6 @@ from entity.record.entity import VocabRecord, PracticeRecord, live_records
 from entity.vocabulary.entity import Vocabulary
 from entity.question.entity import Question
 from entity.learning_unit.entity import LearningUnit
-from entity.chinese_stroke_info.entity import ChineseStrokeInfo
-from entity.sematic_difficulty.entity import SemanticDifficulty
 
 # Shared mastery rule (3-mode round-1, latest attempt day per word).
 _MASTERY_MODES = ["typing", "listen", "meaning"]
@@ -405,45 +403,3 @@ class LearningRepository:
             )
         )
         return self.session.execute(stmt).all()
-
-    # ------------------------------------------------------------------
-    # Hard words (semantic / stroke difficulty)
-    # ------------------------------------------------------------------
-
-    def get_hard_semantic_words_ordered(self, user_id, min_correct=3):
-        """Learned words (>= min_correct correct answers, any mode/round) ordered by
-        semantic difficulty (hardest first). May contain duplicate words — the
-        `sematic_diffculty` table has duplicate word_id rows."""
-        learned = (
-            select(VocabRecord.word.label("word"))
-            .where(VocabRecord.is_correct.is_(True), *live_records(VocabRecord, user_id))
-            .group_by(VocabRecord.word)
-            .having(func.count() >= min_correct)
-            .cte("learned_words")
-        )
-        stmt = (
-            select(learned.c.word)
-            .select_from(learned)
-            .outerjoin(Vocabulary, learned.c.word == Vocabulary.cn)
-            .outerjoin(SemanticDifficulty, Vocabulary.id == SemanticDifficulty.word_id)
-            .order_by(nullslast(SemanticDifficulty.sematic_difficulty.desc()))
-        )
-        return [r[0] for r in self.session.execute(stmt).all()]
-
-    def get_hard_stroke_words_ordered(self, user_id, min_correct=3):
-        """Learned words (>= min_correct correct answers, any mode/round) ordered by
-        stroke difficulty (hardest first)."""
-        learned = (
-            select(VocabRecord.word.label("word"))
-            .where(VocabRecord.is_correct.is_(True), *live_records(VocabRecord, user_id))
-            .group_by(VocabRecord.word)
-            .having(func.count() >= min_correct)
-            .cte("learned_words")
-        )
-        stmt = (
-            select(learned.c.word)
-            .select_from(learned)
-            .outerjoin(ChineseStrokeInfo, learned.c.word == ChineseStrokeInfo.cn)
-            .order_by(nullslast(ChineseStrokeInfo.strokes_difficult_cn.desc()))
-        )
-        return [r[0] for r in self.session.execute(stmt).all()]

@@ -3,7 +3,7 @@ entity/learning/service.py
 ---------------------------
 Business logic for a user's vocabulary-learning state and practice history —
 mastered words, practice recommendations, practice sessions, and the
-unlearned / unsure / review / hard-word selections.
+unlearned / unsure / review selections.
 
 Every function here is read-only; the session lifecycle only ever needs
 remove(), never commit()/rollback(). Manages that lifecycle and shapes
@@ -373,42 +373,6 @@ def get_recent_review_words(user_id, limit=100):
         return ordered[:max(0, int(limit))]
     except Exception as e:
         print(f"⚠️ Database query failed (get_recent_review_words): {e}")
-        return []
-    finally:
-        SessionLocal.remove()
-
-
-def get_hard_semantic_learned_words(user_id):
-    """
-    Returns a list of learned words (by the given user) but difficult in semantic.
-    """
-    session = SessionLocal()
-    try:
-        words = LearningRepository(session).get_hard_semantic_words_ordered(user_id)
-        # sematic_diffculty has duplicate word_id rows, so dedup while keeping order.
-        seen = set()
-        result = []
-        for word in words:
-            if word not in seen:
-                seen.add(word)
-                result.append(word)
-        return result
-    except Exception as e:
-        print(f"⚠️ Database query failed (get_hard_semantic_learned_words): {e}")
-        return []
-    finally:
-        SessionLocal.remove()
-
-
-def get_hard_stroke_learned_words(user_id):
-    """
-    Returns a list of learned words (by the given user) but difficult in strokes.
-    """
-    session = SessionLocal()
-    try:
-        return LearningRepository(session).get_hard_stroke_words_ordered(user_id)
-    except Exception as e:
-        print(f"⚠️ Database query failed (get_hard_stroke_learned_words): {e}")
         return []
     finally:
         SessionLocal.remove()

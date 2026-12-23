@@ -40,7 +40,6 @@ from routes.question import question_crud_bp
 from routes.translation import translation_bp
 from routes.i18n import i18n_bp
 from routes.book import book_crud_bp
-from routes.chinese_stroke_info import chinese_stroke_info_bp
 from routes.grammar_rule import grammar_rule_crud_bp
 from routes.grammar_context import grammar_context_crud_bp
 from service.competition_socket import init_competition_socket
@@ -115,7 +114,6 @@ app.register_blueprint(question_crud_bp)
 app.register_blueprint(translation_bp)
 app.register_blueprint(i18n_bp)
 app.register_blueprint(book_crud_bp)
-app.register_blueprint(chinese_stroke_info_bp)
 app.register_blueprint(grammar_rule_crud_bp)
 app.register_blueprint(grammar_context_crud_bp)
 app.register_blueprint(support_bp)

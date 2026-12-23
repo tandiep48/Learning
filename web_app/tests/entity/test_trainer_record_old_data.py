@@ -39,8 +39,6 @@ def _executed(session):
     (LearningRepository, "get_mastered_words_rows", (1, 10, 0)),
     (LearningRepository, "get_unlearned_words", (1,)),
     (LearningRepository, "get_latest_attempt_at_for_words", (1, ["你"])),
-    (LearningRepository, "get_hard_semantic_words_ordered", (1,)),
-    (LearningRepository, "get_hard_stroke_words_ordered", (1,)),
 ])
 def test_learner_queries_skip_old_data(repo_cls, method, args):
     session = MagicMock()
