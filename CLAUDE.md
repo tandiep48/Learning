@@ -102,6 +102,7 @@ Learning/
 │   ├── delete_empty_hsk_parts.sql # Deletes old HSK lesson parts that have no lines, words or content
 │   ├── clear_old_hsk_titles.sql # Clears the titles HSK 1-6 parts kept from the old lessons
 │   ├── link_saved_words_to_senses.sql # One-off, after migrate_vocabulary.py: keys user_saved_word by sense (word_id), one row per sense of each old saved word
+│   ├── RELEASE_WORD_SENSES.md  # Production runbook: order of the scripts above, checks, rollback
 │   ├── update_schema.py
 │   ├── set_user_role.py        # Grant a role to a user
 │   └── change_password.py

@@ -386,11 +386,11 @@ Only the words in the review file were checked, so other lines may have the same
 
 **Still open for the release**
 
-- The admin page in `yi-chinese-manage` must show the senses and send `word_id`. Until then, adding a word with several senses gives an error.
-- The saved-word popups in `yi-chinese-manage` and `chinese_learning` must let the learner pick a sense and send `word_id`. Until then, saving a word fails with 422. (`chinese_learning` also sends `passage_id` instead of `lesson_id`.)
+- **Done** in `yi-chinese-manage`: the admin page links words by meaning, and the word popup saves the meanings the learner picks.
+- `chinese_learning` has the same popup change, not committed. App versions without it get a 422 when saving a word.
 - 扎 `za_51931` needs a recording.
 - The four translation sentences with their audio, and the three 还 recordings to listen to (above).
-- The release itself, in the order under [Production trial](#production-trial).
+- The release itself: follow `schema_sql_file/RELEASE_WORD_SENSES.md`.
 
 ## Step 6: `hsk_level` from `lesson_vocab_info`
 
