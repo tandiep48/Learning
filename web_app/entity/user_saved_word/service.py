@@ -5,8 +5,7 @@ Business logic and validation for the personal word-list (user_saved_word) API.
 
 Responsibilities:
   - Ensure the passage exists before listing / mutating its words.
-  - Ensure the vocabulary word exists (FK requirement + known-words-only rule)
-    before saving it.
+  - Ensure the sense (`word_id`) exists before saving it, and store its word with it.
   - Guard against duplicate rows.
   - Manage the SQLAlchemy session lifecycle (commit / rollback).
   - Return plain dicts — no ORM objects leak into the route layer.
@@ -18,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 
 from entity.database import SessionLocal
 from entity.passage.repository import PassageRepository
+from entity.vocabulary.cards import word_cards
 from entity.vocabulary.repository import VocabRepository
 from entity.user_saved_word.repository import UserSavedWordRepository
 
@@ -36,32 +36,12 @@ def _require_passage(session, passage_id: str) -> None:
         raise UserSavedWordServiceError(f"Passage '{passage_id}' not found.", 404)
 
 
-def list_saved_vocab(user_id: int, passage_id: str) -> list[dict]:
-    """Return the vocabulary rows a user saved for a passage (plain dicts)."""
-    session = SessionLocal()
-    try:
-        items = UserSavedWordRepository(session).list_vocab(user_id, passage_id)
-        return [v.to_dict() for v in items]
-    finally:
-        SessionLocal.remove()
-
-
 def get_user_saved_vocab(user_id: int, passage_id: str) -> list[dict]:
     """Vocabulary rows a user saved for a passage, shaped for the lesson player."""
     session = SessionLocal()
     try:
         items = UserSavedWordRepository(session).list_vocab(user_id, passage_id)
-        return [
-            {
-                "cn": v.cn,
-                "pinyin": v.pinyin or "",
-                "meaning_vn": v.meaning_vn or "",
-                "meaning_en": v.meaning_en or "",
-                "audio_key": v.audio_key or "",
-                "hsk_level": v.hsk_level or "",
-            }
-            for v in items
-        ]
+        return word_cards(items)
     finally:
         SessionLocal.remove()
 
@@ -71,17 +51,7 @@ def get_user_saved_vocab_by_book(user_id: int, book_code: str) -> list[dict]:
     session = SessionLocal()
     try:
         items = UserSavedWordRepository(session).list_vocab_by_book(user_id, book_code)
-        return [
-            {
-                "cn": v.cn,
-                "pinyin": v.pinyin or "",
-                "meaning_vn": v.meaning_vn or "",
-                "meaning_en": v.meaning_en or "",
-                "audio_key": v.audio_key or "",
-                "hsk_level": v.hsk_level or "",
-            }
-            for v in items
-        ]
+        return word_cards(items)
     finally:
         SessionLocal.remove()
 
@@ -101,17 +71,7 @@ def get_user_saved_vocab_by_book_passages(
         items = UserSavedWordRepository(session).list_vocab_by_book_passages(
             user_id, book_code, passage_ids
         )
-        return [
-            {
-                "cn": v.cn,
-                "pinyin": v.pinyin or "",
-                "meaning_vn": v.meaning_vn or "",
-                "meaning_en": v.meaning_en or "",
-                "audio_key": v.audio_key or "",
-                "hsk_level": v.hsk_level or "",
-            }
-            for v in items
-        ]
+        return word_cards(items)
     finally:
         SessionLocal.remove()
 
@@ -144,59 +104,56 @@ def get_competition_book_words(user_ids, passage_ids) -> list[dict]:
         items = UserSavedWordRepository(session).list_vocab_for_users_in_passages(
             user_ids, passage_ids
         )
-        return [
-            {
-                "word": v.cn,
-                "cn": v.cn,
-                "pinyin": v.pinyin or "",
-                "meaning_vn": v.meaning_vn or "",
-                "meaning_en": v.meaning_en or "",
-                "audio_key": v.audio_key or "",
-                "level": v.hsk_level or "",
-            }
-            for v in items
-        ]
+        cards = word_cards(items)
+        for card in cards:
+            card |= {"word": card["cn"], "level": card.pop("hsk_level")}
+        return cards
     finally:
         SessionLocal.remove()
 
 
-def add_saved_word(user_id: int, passage_id: str, cn: str) -> dict:
+def get_saved_senses(user_id: int, passage_id: str) -> list[dict]:
+    """The senses a user saved for a passage: `{"word_id", "cn"}`, ordered by word."""
+    session = SessionLocal()
+    try:
+        rows = UserSavedWordRepository(session).list_saved(user_id, passage_id)
+        return [{"word_id": row.word_id, "cn": row.cn} for row in rows]
+    finally:
+        SessionLocal.remove()
+
+
+def add_saved_word(user_id: int, passage_id: str, word_id: int) -> dict:
     """
-    Save a known vocabulary word to the user's personal list for a passage.
+    Save one sense of a word to the user's personal list for a passage.
 
     Raises:
-        UserSavedWordServiceError(400): if `cn` is missing.
-        UserSavedWordServiceError(404): if the passage or word does not exist.
-        UserSavedWordServiceError(409): if the word is already saved.
+        UserSavedWordServiceError(404): if the passage or sense does not exist.
+        UserSavedWordServiceError(409): if the sense is already saved.
     """
-    cn = (cn or "").strip()
-    if not cn:
-        raise UserSavedWordServiceError("Field 'cn' (Chinese word) is required.")
-
     session = SessionLocal()
     try:
         _require_passage(session, passage_id)
 
-        if not VocabRepository(session).get_by_cn(cn):
-            raise UserSavedWordServiceError(
-                f"Vocabulary '{cn}' does not exist.", 404
-            )
+        sense = VocabRepository(session).get_by_id(word_id)
+        if not sense:
+            raise UserSavedWordServiceError(f"Vocabulary id={word_id} does not exist.", 404)
 
         repo = UserSavedWordRepository(session)
-        if repo.exists(user_id, passage_id, cn):
-            raise UserSavedWordServiceError(
-                f"'{cn}' is already in your list.", 409
-            )
+        if repo.exists(user_id, passage_id, word_id):
+            raise UserSavedWordServiceError(f"'{sense.cn}' is already in your list.", 409)
 
-        repo.add(user_id, passage_id, cn)
+        repo.add(user_id, passage_id, word_id, sense.cn)
         session.commit()
-        return {"message": f"'{cn}' saved.", "lesson_id": passage_id, "cn": cn}
+        return {
+            "message": f"'{sense.cn}' saved.",
+            "lesson_id": passage_id, "word_id": word_id, "cn": sense.cn,
+        }
     except UserSavedWordServiceError:
         session.rollback()
         raise
     except IntegrityError:
         session.rollback()
-        raise UserSavedWordServiceError(f"'{cn}' is already in your list.", 409)
+        raise UserSavedWordServiceError("This word is already in your list.", 409)
     except Exception:
         session.rollback()
         raise
@@ -204,22 +161,22 @@ def add_saved_word(user_id: int, passage_id: str, cn: str) -> dict:
         SessionLocal.remove()
 
 
-def remove_saved_word(user_id: int, passage_id: str, cn: str) -> dict:
+def remove_saved_word(user_id: int, passage_id: str, word_id: int) -> dict:
     """
-    Remove a word from the user's personal list for a passage.
+    Remove one saved sense from the user's personal list for a passage.
 
     Raises:
-        UserSavedWordServiceError(404): if the word is not in the list.
+        UserSavedWordServiceError(404): if the sense is not in the list.
     """
-    cn = (cn or "").strip()
     session = SessionLocal()
     try:
-        repo = UserSavedWordRepository(session)
-        removed = repo.remove(user_id, passage_id, cn)
+        removed = UserSavedWordRepository(session).remove(user_id, passage_id, word_id)
         if not removed:
-            raise UserSavedWordServiceError(f"'{cn}' is not in your list.", 404)
+            raise UserSavedWordServiceError(
+                f"Vocabulary id={word_id} is not in your list.", 404
+            )
         session.commit()
-        return {"message": f"'{cn}' removed."}
+        return {"message": "Removed.", "lesson_id": passage_id, "word_id": word_id}
     except UserSavedWordServiceError:
         session.rollback()
         raise
