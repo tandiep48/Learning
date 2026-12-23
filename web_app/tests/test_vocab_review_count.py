@@ -69,7 +69,7 @@ def wire(monkeypatch, review_words, *, forbid_course_vocab=False):
         monkeypatch.setattr(
             vocab_routes,
             "get_course_vocab",
-            lambda: pd.DataFrame(VOCAB_ROWS, columns=VOCAB_COLUMNS),
+            lambda hsk_level=None: pd.DataFrame(VOCAB_ROWS, columns=VOCAB_COLUMNS),
         )
 
 

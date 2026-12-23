@@ -41,7 +41,7 @@ def client(monkeypatch):
     monkeypatch.setattr(
         vocab_routes,
         "get_course_vocab",
-        lambda: pd.DataFrame(VOCAB_ROWS, columns=VOCAB_COLUMNS),
+        lambda hsk_level=None: pd.DataFrame(VOCAB_ROWS, columns=VOCAB_COLUMNS),
     )
     app = Flask(__name__)
     app.secret_key = "test"

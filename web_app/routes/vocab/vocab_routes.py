@@ -207,8 +207,8 @@ def normalize_vocab_row(row):
         "level": clean_vocab_value(row.get("level", row.get("hsk_level", "")))
     }
 
-def get_full_lesson_records():
-    df = get_course_vocab()
+def get_full_lesson_records(hsk_level=None):
+    df = get_course_vocab(hsk_level)
     if not df.empty:
         return df[['word','pinyin','meaning_en','meaning_vn', 'audio_key', 'level']].dropna(subset=['word']).drop_duplicates(subset=['word']).reset_index(drop=True)
     return pd.DataFrame()
@@ -362,10 +362,10 @@ def _vocab_table_response(*, mode, hsk_level, lesson, part, passages, book_code,
         if not hsk_level:
             return {"rows": [], "page": 1, "page_size": page_size, "total": 0, "total_pages": 1}, 200
 
-        full_lesson_records = get_full_lesson_records()
-        if not full_lesson_records.empty:
-            level_df = full_lesson_records[full_lesson_records["level"] == hsk_level].reset_index(drop=True)
-            rows = [normalize_vocab_row(row) for row in level_df.to_dict("records")]
+        rows = [
+            normalize_vocab_row(row)
+            for row in get_full_lesson_records(hsk_level).to_dict("records")
+        ]
 
     elif mode == "book":
         book_code = (book_code or "").strip()
