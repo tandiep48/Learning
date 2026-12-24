@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from entity.vocabulary.entity import Vocabulary
+from entity.vocabulary.levels import level_update
 from entity.vocabulary.pinyin_search import fold_pinyin, folded_pinyin_column
 from entity.validation import hsk_level_variants
 
@@ -70,20 +71,20 @@ class VocabRepository:
         return self.session.get(Vocabulary, vocab_id)
 
     def get_by_cn(self, cn: str) -> Optional[Vocabulary]:
-        """Return a single Vocabulary by Chinese word (unique), or None."""
+        """Return the first sense of a Chinese word, or None."""
         return (
             self.session.query(Vocabulary)
             .filter(Vocabulary.cn == cn)
+            .order_by(Vocabulary.id)
             .first()
         )
 
-    def get_all_ordered(self) -> list[Vocabulary]:
-        """Every vocabulary row, ordered by hsk_level then id."""
-        return (
-            self.session.query(Vocabulary)
-            .order_by(Vocabulary.hsk_level, Vocabulary.id)
-            .all()
-        )
+    def get_all_ordered(self, hsk_level: Optional[str] = None) -> list[Vocabulary]:
+        """Every sense, or those of one HSK level, ordered by hsk_level then id."""
+        query = self.session.query(Vocabulary)
+        if hsk_level:
+            query = query.filter(Vocabulary.hsk_level.in_(hsk_level_variants(hsk_level)))
+        return query.order_by(Vocabulary.hsk_level, Vocabulary.id).all()
 
     def get_existing_words(self, words: list[str]) -> list[str]:
         """Which of `words` exist in the vocabulary table, as distinct Chinese words.
@@ -98,15 +99,6 @@ class VocabRepository:
         ).all()
         return [r[0] for r in rows]
 
-    def get_words_by_hsk_level(self, hsk_level: str) -> list[str]:
-        """Chinese words for one HSK level, ordered by id."""
-        rows = self.session.execute(
-            select(Vocabulary.cn)
-            .where(Vocabulary.hsk_level.in_(hsk_level_variants(hsk_level)))
-            .order_by(Vocabulary.id)
-        ).all()
-        return [r[0] for r in rows]
-
     def get_distinct_vn_meanings(self) -> list[str]:
         """Every distinct, non-empty Vietnamese meaning."""
         rows = self.session.execute(
@@ -117,11 +109,11 @@ class VocabRepository:
         return [r[0] for r in rows]
 
     def get_by_words(self, words: list[str]) -> list[Vocabulary]:
-        """Vocabulary rows whose `cn` is in `words`."""
+        """Every sense of `words`, ordered by id."""
         if not words:
             return []
         return self.session.execute(
-            select(Vocabulary).where(Vocabulary.cn.in_(words))
+            select(Vocabulary).where(Vocabulary.cn.in_(words)).order_by(Vocabulary.id)
         ).scalars().all()
 
     # ------------------------------------------------------------------
@@ -138,9 +130,6 @@ class VocabRepository:
 
         Returns:
             The newly created Vocabulary instance (after flush).
-
-        Raises:
-            IntegrityError: if `cn` already exists.
         """
         vocab = Vocabulary(
             cn=data["cn"],
@@ -148,7 +137,6 @@ class VocabRepository:
             meaning_en=data.get("meaning_en"),
             meaning_vn=data.get("meaning_vn"),
             audio_key=data.get("audio_key"),
-            hsk_level=data.get("hsk_level"),
             source=data.get("source"),
         )
         self.session.add(vocab)
@@ -176,7 +164,7 @@ class VocabRepository:
 
         updatable_fields = {
             "cn", "pinyin", "meaning_en", "meaning_vn",
-            "audio_key", "hsk_level", "source",
+            "audio_key", "source",
         }
         for field in updatable_fields:
             if field in data:
@@ -184,6 +172,16 @@ class VocabRepository:
 
         self.session.flush()
         return vocab
+
+    def refresh_levels(self, word_ids: Optional[list[int]] = None) -> int:
+        """Recalculate the HSK level of these senses (default: all) from their lessons.
+
+        Call it in the same transaction as any change to lesson links. Returns the
+        number of senses whose level changed.
+        """
+        return self.session.execute(
+            level_update(word_ids), execution_options={"synchronize_session": False}
+        ).rowcount
 
     # ------------------------------------------------------------------
     # DELETE

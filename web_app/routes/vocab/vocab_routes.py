@@ -33,10 +33,11 @@ from entity.passage.service import get_passage_book_code
 from entity.progress.service import get_saved_books
 from number_part import is_number_part, number_vocab_rows
 from service.i18n_service import get_current_lang
+from entity.user_saved_word.schemas import SavedWordBody
 from entity.user_saved_word.service import (
-    list_saved_vocab,
     add_saved_word,
     remove_saved_word,
+    get_saved_senses,
     get_user_saved_vocab,
     get_user_saved_vocab_by_book,
     get_user_saved_vocab_by_book_passages,
@@ -207,8 +208,8 @@ def normalize_vocab_row(row):
         "level": clean_vocab_value(row.get("level", row.get("hsk_level", "")))
     }
 
-def get_full_lesson_records():
-    df = get_course_vocab()
+def get_full_lesson_records(hsk_level=None):
+    df = get_course_vocab(hsk_level)
     if not df.empty:
         return df[['word','pinyin','meaning_en','meaning_vn', 'audio_key', 'level']].dropna(subset=['word']).drop_duplicates(subset=['word']).reset_index(drop=True)
     return pd.DataFrame()
@@ -276,6 +277,7 @@ def lookup_batch():
                 "meaning_vn": row["meaning_vn"],
                 "meaning_en": row["meaning_en"],
                 "audio_key": row["audio_key"],
+                "senses": row["senses"],
             }
             _word_cache[row["word"]] = entry
             result[row["word"]] = entry
@@ -362,10 +364,10 @@ def _vocab_table_response(*, mode, hsk_level, lesson, part, passages, book_code,
         if not hsk_level:
             return {"rows": [], "page": 1, "page_size": page_size, "total": 0, "total_pages": 1}, 200
 
-        full_lesson_records = get_full_lesson_records()
-        if not full_lesson_records.empty:
-            level_df = full_lesson_records[full_lesson_records["level"] == hsk_level].reset_index(drop=True)
-            rows = [normalize_vocab_row(row) for row in level_df.to_dict("records")]
+        rows = [
+            normalize_vocab_row(row)
+            for row in get_full_lesson_records(hsk_level).to_dict("records")
+        ]
 
     elif mode == "book":
         book_code = (book_code or "").strip()
@@ -433,44 +435,42 @@ def list_saved_books():
 @vocab_bp.route('/saved', methods=['GET'])
 @login_required
 def list_saved_words():
-    """Return the Chinese words the current user saved for a passage."""
+    """The words the current user saved for a passage (`words`, each once) and the
+    senses saved for them (`senses`: `{word_id, cn}`)."""
     passage_id = (request.args.get("lesson_id") or "").strip()
     if not passage_id:
         return jsonify({"error": "lesson_id is required."}), 400
-    rows = list_saved_vocab(current_user.id, passage_id)
-    return jsonify({"lesson_id": passage_id, "words": [r["cn"] for r in rows]})
+    senses = get_saved_senses(current_user.id, passage_id)
+    return jsonify({
+        "lesson_id": passage_id,
+        "words": list(dict.fromkeys(s["cn"] for s in senses)),
+        "senses": senses,
+    })
+
+
+def _saved_word_change(action, success_status):
+    try:
+        body = parse_body(SavedWordBody)
+    except RequestValidationError as exc:
+        return exc.response()
+    try:
+        return jsonify(action(current_user.id, body.lesson_id, body.word_id)), success_status
+    except UserSavedWordServiceError as e:
+        return jsonify({"error": e.message}), e.status_code
 
 
 @vocab_bp.route('/saved', methods=['POST'])
 @login_required
 def add_saved_word_route():
-    """Save a known vocabulary word to the user's personal list for a passage."""
-    data = request.json or {}
-    passage_id = (data.get("lesson_id") or "").strip()
-    cn = (data.get("cn") or "").strip()
-    if not passage_id:
-        return jsonify({"error": "lesson_id is required."}), 400
-    try:
-        result = add_saved_word(current_user.id, passage_id, cn)
-        return jsonify(result), 201
-    except UserSavedWordServiceError as e:
-        return jsonify({"error": e.message}), e.status_code
+    """Save one sense (`word_id`) of a word to the user's list for a passage."""
+    return _saved_word_change(add_saved_word, 201)
 
 
 @vocab_bp.route('/saved', methods=['DELETE'])
 @login_required
 def remove_saved_word_route():
-    """Remove a word from the user's personal list for a passage."""
-    data = request.json or {}
-    passage_id = (data.get("lesson_id") or "").strip()
-    cn = (data.get("cn") or "").strip()
-    if not passage_id:
-        return jsonify({"error": "lesson_id is required."}), 400
-    try:
-        result = remove_saved_word(current_user.id, passage_id, cn)
-        return jsonify(result), 200
-    except UserSavedWordServiceError as e:
-        return jsonify({"error": e.message}), e.status_code
+    """Remove one saved sense (`word_id`) from the user's list for a passage."""
+    return _saved_word_change(remove_saved_word, 200)
 
 
 @vocab_bp.route('/words', methods=['POST'])

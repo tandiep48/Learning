@@ -1,13 +1,13 @@
 """
 repository/passage_vocabulary_repository.py
 --------------------------------------------
-All database operations for the `passage_vocabulary` join table using
-SQLAlchemy.
+All database operations for the `lesson_vocab_info` join table using SQLAlchemy.
 
-A row links a passage to a vocabulary word (by its Chinese text `cn`).
-Listing returns the full `Vocabulary` rows so callers get pinyin / meanings
-without a second lookup.
+A row links a passage to one sense of a word (`word_id`). Listing returns the full
+`Vocabulary` rows so callers get pinyin / meanings without a second lookup.
 """
+
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -21,62 +21,31 @@ class PassageVocabularyRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    # ------------------------------------------------------------------
-    # READ
-    # ------------------------------------------------------------------
-
-    def list_vocab(self, passage_id: str) -> list[Vocabulary]:
-        """
-        Return every Vocabulary linked to the given passage, ordered by word.
-        """
-        return (
+    def list_vocab(self, passage_id: str, cn: Optional[str] = None) -> list[Vocabulary]:
+        """The senses linked to a passage, ordered by word; only those of `cn` if given."""
+        query = (
             self.session.query(Vocabulary)
-            .join(PassageVocabulary, PassageVocabulary.cn == Vocabulary.cn)
+            .join(PassageVocabulary, PassageVocabulary.word_id == Vocabulary.id)
             .filter(PassageVocabulary.lesson_id == passage_id)
-            .order_by(Vocabulary.cn)
-            .all()
         )
+        if cn is not None:
+            query = query.filter(PassageVocabulary.cn == cn)
+        return query.order_by(Vocabulary.cn, Vocabulary.id).all()
 
-    def exists(self, passage_id: str, cn: str) -> bool:
-        """Return True if the (lesson_id, cn) link already exists."""
-        return (
-            self.session.query(PassageVocabulary)
-            .filter(
-                PassageVocabulary.lesson_id == passage_id,
-                PassageVocabulary.cn == cn,
-            )
-            .first()
-            is not None
-        )
-
-    # ------------------------------------------------------------------
-    # CREATE
-    # ------------------------------------------------------------------
-
-    def add(self, passage_id: str, cn: str) -> PassageVocabulary:
-        """Insert a new (lesson_id, cn) link and return it."""
-        link = PassageVocabulary(lesson_id=passage_id, cn=cn)
+    def add(self, passage_id: str, sense: Vocabulary) -> PassageVocabulary:
+        """Link a sense to a passage and return the link."""
+        link = PassageVocabulary(lesson_id=passage_id, word_id=sense.id, cn=sense.cn)
         self.session.add(link)
         self.session.flush()
         return link
 
-    # ------------------------------------------------------------------
-    # DELETE
-    # ------------------------------------------------------------------
-
-    def remove(self, passage_id: str, cn: str) -> bool:
-        """
-        Delete a (lesson_id, cn) link.
-
-        Returns:
-            True if a row was deleted, False if it did not exist.
-        """
-        deleted = (
+    def remove(self, passage_id: str, word_id: int) -> None:
+        """Delete the link between a passage and a sense."""
+        (
             self.session.query(PassageVocabulary)
             .filter(
                 PassageVocabulary.lesson_id == passage_id,
-                PassageVocabulary.cn == cn,
+                PassageVocabulary.word_id == word_id,
             )
             .delete(synchronize_session=False)
         )
-        return deleted > 0

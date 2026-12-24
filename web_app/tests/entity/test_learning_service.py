@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from entity.learning import service
+from entity.vocabulary.entity import Vocabulary
 
 
 def _mock_session():
@@ -55,10 +56,17 @@ def test_get_mastered_words_page_shapes_and_paginates():
     repo = MagicMock()
     repo.get_mastered_words_total.return_value = 30
     repo.get_mastered_words_rows.return_value = [
-        ("你好", date(2026, 8, 1), "nǐ hǎo", "Xin chào", "Hello", "audio.mp3", "HSK1"),
+        ("你好", date(2026, 8, 1)), ("消失", None),
+    ]
+    vocab_repo = MagicMock()
+    vocab_repo.get_by_words.return_value = [
+        Vocabulary(cn="你好", pinyin="nǐ hǎo", meaning_vn="Xin chào", meaning_en=meaning,
+                   audio_key="audio.mp3", hsk_level="HSK1")
+        for meaning in ("Hello", "Hi")
     ]
 
     with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "VocabRepository", return_value=vocab_repo), \
          patch.object(service, "LearningRepository", return_value=repo):
         result = service.get_mastered_words_page(1, page=2, page_size=10)
 
@@ -68,9 +76,13 @@ def test_get_mastered_words_page_shapes_and_paginates():
     repo.get_mastered_words_rows.assert_called_once_with(1, 10, 10)
     assert result["rows"] == [{
         "word": "你好", "cn": "你好", "learned_at": "2026-08-01",
-        "pinyin": "nǐ hǎo", "meaning_vn": "Xin chào", "meaning_en": "Hello",
+        "pinyin": "nǐ hǎo", "meaning_vn": "Xin chào", "meaning_en": "Hello; Hi",
         "audio_key": "audio.mp3", "hsk_level": "HSK1", "level": "HSK1",
+    }, {
+        "word": "消失", "cn": "消失", "learned_at": None, "pinyin": "", "meaning_vn": "",
+        "meaning_en": "", "audio_key": "", "hsk_level": "", "level": "",
     }]
+    vocab_repo.get_by_words.assert_called_once_with(["你好", "消失"])
 
 
 def test_get_mastered_words_page_clamps_page_past_last_page():
@@ -383,47 +395,3 @@ def test_get_recent_review_words_returns_empty_list_on_error():
          patch.object(service, "LearningRepository", return_value=repo):
         assert service.get_recent_review_words(1) == []
     session_local.remove.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# get_hard_semantic_learned_words / get_hard_stroke_learned_words
-# ---------------------------------------------------------------------------
-
-def test_get_hard_semantic_learned_words_dedups_while_preserving_order():
-    session, session_local = _mock_session()
-    repo = MagicMock()
-    repo.get_hard_semantic_words_ordered.return_value = ["难", "难", "易"]
-
-    with patch.object(service, "SessionLocal", session_local), \
-         patch.object(service, "LearningRepository", return_value=repo):
-        assert service.get_hard_semantic_learned_words(1) == ["难", "易"]
-
-
-def test_get_hard_semantic_learned_words_returns_empty_list_on_error():
-    session, session_local = _mock_session()
-    repo = MagicMock()
-    repo.get_hard_semantic_words_ordered.side_effect = RuntimeError("boom")
-
-    with patch.object(service, "SessionLocal", session_local), \
-         patch.object(service, "LearningRepository", return_value=repo):
-        assert service.get_hard_semantic_learned_words(1) == []
-
-
-def test_get_hard_stroke_learned_words_delegates_to_repository():
-    session, session_local = _mock_session()
-    repo = MagicMock()
-    repo.get_hard_stroke_words_ordered.return_value = ["繁", "简"]
-
-    with patch.object(service, "SessionLocal", session_local), \
-         patch.object(service, "LearningRepository", return_value=repo):
-        assert service.get_hard_stroke_learned_words(1) == ["繁", "简"]
-
-
-def test_get_hard_stroke_learned_words_returns_empty_list_on_error():
-    session, session_local = _mock_session()
-    repo = MagicMock()
-    repo.get_hard_stroke_words_ordered.side_effect = RuntimeError("boom")
-
-    with patch.object(service, "SessionLocal", session_local), \
-         patch.object(service, "LearningRepository", return_value=repo):
-        assert service.get_hard_stroke_learned_words(1) == []

@@ -1,34 +1,48 @@
 """
 entity/vocabulary_entity.py
 ----------------------------
-SQLAlchemy ORM model for the `vocabulary` table.
+SQLAlchemy ORM model for the `vocabulary` table: one row per sense, so a word (`cn`) can
+have several rows. Use `entity.vocabulary.cards.word_cards` to show one card per word.
 
-Schema reference (schema.sql):
-    id          SERIAL PRIMARY KEY
-    cn          VARCHAR(100) NOT NULL UNIQUE    -- Chinese word
-    pinyin      VARCHAR(100)
-    meaning_en  TEXT
-    meaning_vn  TEXT
-    audio_key   VARCHAR(100)
-    hsk_level   VARCHAR(10)                    -- e.g. "HSK1"
-    source      VARCHAR(50)
+The stroke, semantic and corpus columns are deferred: word queries do not load them.
 """
 
-from sqlalchemy import Column, Integer, String, Text
+from sqlalchemy import Column, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy.orm import deferred
+
 from entity.database import Base
 
 
 class Vocabulary(Base):
     __tablename__ = "vocabulary"
+    # Target of the (word_id, cn) foreign key of lesson_vocab_info.
+    __table_args__ = (UniqueConstraint("id", "cn", name="uq_vocab_id_cn"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    cn = Column(String(100), nullable=False, unique=True)
+    cn = Column(String(100), nullable=False, index=True)
     pinyin = Column(String(100), nullable=True)
     meaning_en = Column(Text, nullable=True)
     meaning_vn = Column(Text, nullable=True)
     audio_key = Column(String(100), nullable=True)
     hsk_level = Column(String(10), nullable=True)
     source = Column(String(50), nullable=True)
+
+    zh = deferred(Column(String(100)))
+    total_strokes_cn = deferred(Column(Integer))
+    total_strokes_zh = deferred(Column(Integer))
+    strokes_cn = deferred(Column(Text))
+    strokes_zh = deferred(Column(Text))
+    word_length = deferred(Column(Integer))
+    strokes_difficult_cn = deferred(Column(Numeric))
+    strokes_difficult_cn_norm = deferred(Column(Numeric))
+    strokes_difficult_zh = deferred(Column(Numeric))
+    strokes_difficult_zh_norm = deferred(Column(Numeric))
+    semantic_difficulty = deferred(Column(Numeric))
+    semantic_tags = deferred(Column(Text))
+    freq = deferred(Column(Numeric))
+    pos = deferred(Column(String(50)))
+    tags = deferred(Column(Text))
+    corpus_count = deferred(Column(Integer))
 
     def to_dict(self) -> dict:
         """Serialize the entity to a plain dict for JSON responses."""

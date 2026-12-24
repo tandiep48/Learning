@@ -143,13 +143,20 @@ def test_create_vocab_rejects_non_string_cn_before_touching_db():
     session_local.assert_not_called()
 
 
-def test_create_vocab_rejects_invalid_hsk_level_before_touching_db():
+def test_hsk_level_cannot_be_written():
+    # It comes from the lessons. Older admin forms still send it, so it is ignored.
     session, session_local = _mock_session()
-    with patch.object(service, "SessionLocal", session_local):
-        with pytest.raises(VocabServiceError):
-            service.create_vocab({"cn": "你好", "hsk_level": "HSK10"})
+    repo = MagicMock()
+    repo.get_by_cn.return_value = None
+    repo.get_by_id.return_value = repo.create.return_value = repo.update.return_value = FakeVocab()
 
-    session_local.assert_not_called()
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "VocabRepository", return_value=repo):
+        service.create_vocab({"cn": "你好", "hsk_level": "HSK3"})
+        service.update_vocab(1, {"pinyin": "nǐ hǎo", "hsk_level": "HSK3"})
+
+    repo.create.assert_called_once_with({"cn": "你好"})
+    repo.update.assert_called_once_with(1, {"pinyin": "nǐ hǎo"})
 
 
 def test_create_vocab_duplicate_cn_raises_and_rolls_back():
@@ -200,7 +207,7 @@ def test_update_vocab_success():
 def test_update_vocab_not_found_raises_404():
     session, session_local = _mock_session()
     repo = MagicMock()
-    repo.update.return_value = None
+    repo.get_by_id.return_value = None
 
     with patch.object(service, "SessionLocal", session_local), \
          patch.object(service, "VocabRepository", return_value=repo):
@@ -232,6 +239,8 @@ def test_update_vocab_empty_cn_raises_before_touching_db():
 def test_update_vocab_integrity_error_raises_service_error():
     session, session_local = _mock_session()
     repo = MagicMock()
+    repo.get_by_id.return_value = FakeVocab()
+    repo.get_by_cn.return_value = None
     repo.update.side_effect = _fake_integrity_error()
 
     with patch.object(service, "SessionLocal", session_local), \
@@ -240,6 +249,25 @@ def test_update_vocab_integrity_error_raises_service_error():
             service.update_vocab(1, {"cn": "谢谢"})
 
     session.rollback.assert_called_once()
+
+
+@pytest.mark.parametrize("cn, allowed", [("你好", True), ("谢谢", False)])
+def test_update_vocab_refuses_only_a_rename_onto_another_word(cn, allowed):
+    # The form sends `cn` back unchanged, also for a word with several senses.
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.get_by_id.return_value = repo.update.return_value = FakeVocab()
+    repo.get_by_cn.return_value = FakeVocab(id=2, cn=cn)
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "VocabRepository", return_value=repo):
+        if allowed:
+            assert service.update_vocab(1, {"cn": cn})["cn"] == cn
+        else:
+            with pytest.raises(VocabServiceError, match="already exists"):
+                service.update_vocab(1, {"cn": cn})
+
+    assert repo.update.called is allowed
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +288,7 @@ def test_delete_vocab_success():
 
 
 # ---------------------------------------------------------------------------
-# get_course_vocab / get_vocab_lessons / get_all_vn_meanings / get_vocabulary_by_words
+# get_course_vocab / get_all_vn_meanings / get_vocabulary_by_words
 # ---------------------------------------------------------------------------
 
 def test_get_course_vocab_returns_dataframe_with_expected_columns():
@@ -274,34 +302,21 @@ def test_get_course_vocab_returns_dataframe_with_expected_columns():
 
     assert list(df.columns) == ["word", "pinyin", "meaning_vn", "meaning_en", "audio_key", "level"]
     assert list(df["word"]) == ["你好", "谢谢"]
+    repo.get_all_ordered.assert_called_once_with(None)
     session_local.remove.assert_called_once()
 
 
-def test_get_vocab_lessons_chunks_words():
+def test_get_course_vocab_has_one_row_per_word_of_the_level():
     session, session_local = _mock_session()
     repo = MagicMock()
-    repo.get_words_by_hsk_level.return_value = [f"w{i}" for i in range(12)]
+    repo.get_all_ordered.return_value = [FakeVocab(), FakeVocab(id=2, pinyin="nǐhǎo")]
 
     with patch.object(service, "SessionLocal", session_local), \
          patch.object(service, "VocabRepository", return_value=repo):
-        lessons = service.get_vocab_lessons("HSK1", lesson_size=10)
+        df = service.get_course_vocab("HSK1")
 
-    assert len(lessons) == 2
-    assert lessons[0] == {
-        "lesson": 1, "start_idx": 0, "end_idx": 9, "word_count": 10,
-        "preview": ["w0", "w1", "w2", "w3"],
-    }
-    assert lessons[1]["word_count"] == 2
-
-
-def test_get_vocab_lessons_returns_empty_list_on_error():
-    session, session_local = _mock_session()
-    repo = MagicMock()
-    repo.get_words_by_hsk_level.side_effect = RuntimeError("boom")
-
-    with patch.object(service, "SessionLocal", session_local), \
-         patch.object(service, "VocabRepository", return_value=repo):
-        assert service.get_vocab_lessons("HSK1") == []
+    assert df[["word", "pinyin", "level"]].values.tolist() == [["你好", "nǐ hǎo; nǐhǎo", "HSK1"]]
+    repo.get_all_ordered.assert_called_once_with("HSK1")
 
 
 def test_get_all_vn_meanings_delegates_to_repository():
@@ -325,9 +340,34 @@ def test_get_vocabulary_by_words_shapes_rows():
 
     assert result == [{
         "word": "你好", "pinyin": "nǐ hǎo", "meaning_vn": "Xin chào",
-        "meaning_en": "Hello", "audio_key": None, "hsk_level": "HSK1",
+        "meaning_en": "Hello", "audio_key": "", "hsk_level": "HSK1",
+        "senses": [{
+            "word_id": 1, "pinyin": "nǐ hǎo", "meaning_vn": "Xin chào",
+            "meaning_en": "Hello", "audio_key": "", "hsk_level": "HSK1",
+        }],
     }]
     repo.get_by_words.assert_called_once_with(["你好"])
+
+
+def test_get_vocabulary_by_words_lists_each_sense_of_a_word():
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.get_by_words.return_value = [
+        FakeVocab(id=310, cn="还", pinyin="hái"),
+        FakeVocab(id=1, cn="你好"),
+        FakeVocab(id=828, cn="还", pinyin="huán", hsk_level="HSK2"),
+    ]
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "VocabRepository", return_value=repo):
+        result = service.get_vocabulary_by_words(["还", "你好"])
+
+    assert [card["word"] for card in result] == ["还", "你好"]
+    assert result[0]["pinyin"] == "hái; huán"
+    assert [(s["word_id"], s["pinyin"], s["hsk_level"]) for s in result[0]["senses"]] == [
+        (310, "hái", "HSK1"), (828, "huán", "HSK2"),
+    ]
+    assert [s["word_id"] for s in result[1]["senses"]] == [1]
 
 
 def test_get_vocabulary_by_words_returns_empty_list_without_touching_db():

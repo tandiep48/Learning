@@ -20,7 +20,9 @@ from sqlalchemy.exc import IntegrityError
 
 from entity.database import SessionLocal
 from entity.passage.repository import PassageRepository
+from entity.passage_vocabulary.repository import PassageVocabularyRepository
 from entity.validation import HSK_LEVELS, optional_str, optional_int, optional_list, optional_one_of, require_int, require_one_of
+from entity.vocabulary.repository import VocabRepository
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +372,8 @@ def get_lesson_passage_ids(prefix: str) -> list[str]:
 
 def delete_passage(passage_id: str) -> dict:
     """
-    Delete a passage and all its lines (via cascade).
+    Delete a passage with its lines and word links (via cascade), and recalculate the
+    HSK level of the words it taught.
 
     Raises:
         PassageServiceError(404): if not found.
@@ -378,9 +381,11 @@ def delete_passage(passage_id: str) -> dict:
     session = SessionLocal()
     try:
         repo = PassageRepository(session)
+        taught = [sense.id for sense in PassageVocabularyRepository(session).list_vocab(passage_id)]
         deleted = repo.delete(passage_id)
         if not deleted:
             raise PassageServiceError(f"Passage '{passage_id}' not found.", 404)
+        VocabRepository(session).refresh_levels(taught)
         session.commit()
         return {"message": f"Passage '{passage_id}' and all its lines deleted successfully."}
     except PassageServiceError:

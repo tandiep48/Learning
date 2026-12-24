@@ -85,8 +85,8 @@ def get_vocab_endpoint(vocab_id: int):
 # POST /api/admin/vocab
 # Body (JSON):
 #   { "cn": "你好", "pinyin": "nǐ hǎo", "meaning_en": "Hello",
-#     "meaning_vn": "Xin chào", "hsk_level": "HSK1",
-#     "audio_key": "...", "source": "..." }
+#     "meaning_vn": "Xin chào", "audio_key": "...", "source": "..." }
+# `hsk_level` is read-only: it comes from the lessons that teach the word.
 # ---------------------------------------------------------------------------
 @vocab_crud_bp.route("", methods=["POST"])
 def create_vocab_endpoint():

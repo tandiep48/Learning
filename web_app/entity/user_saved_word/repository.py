@@ -4,9 +4,8 @@ repository/user_saved_word_repository.py
 All database operations for the `user_saved_word` personal word list using
 SQLAlchemy.
 
-A row links a user + passage to a vocabulary word (by its Chinese text `cn`).
-Listing returns the full `Vocabulary` rows so callers get pinyin / meanings
-without a second lookup.
+A row links a user + lesson to one sense of a word (`word_id`). Listing returns the
+saved `Vocabulary` senses so callers get pinyin / meanings without a second lookup.
 """
 
 from sqlalchemy.orm import Session
@@ -27,45 +26,45 @@ class UserSavedWordRepository:
     # ------------------------------------------------------------------
 
     def list_vocab(self, user_id: int, passage_id: str) -> list[Vocabulary]:
-        """Return every Vocabulary the user saved for the passage, by word."""
+        """Every sense the user saved for the passage, ordered by word."""
         return (
             self.session.query(Vocabulary)
-            .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
+            .join(UserSavedWord, UserSavedWord.word_id == Vocabulary.id)
             .filter(
                 UserSavedWord.user_id == user_id,
                 UserSavedWord.lesson_id == passage_id,
             )
-            .order_by(Vocabulary.cn)
+            .order_by(Vocabulary.cn, Vocabulary.id)
             .all()
         )
 
     def list_vocab_by_book(self, user_id: int, book_code: str) -> list[Vocabulary]:
-        """Every Vocabulary the user saved anywhere in one book (across its passages),
-        deduped by word and ordered by cn."""
+        """Every sense the user saved anywhere in one book (across its passages),
+        deduped and ordered by cn."""
         return (
             self.session.query(Vocabulary)
-            .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
+            .join(UserSavedWord, UserSavedWord.word_id == Vocabulary.id)
             .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
             .filter(
                 UserSavedWord.user_id == user_id,
                 LessonPassage.book_code == book_code,
             )
             .distinct()
-            .order_by(Vocabulary.cn)
+            .order_by(Vocabulary.cn, Vocabulary.id)
             .all()
         )
 
     def list_vocab_by_book_passages(
         self, user_id: int, book_code: str, passage_ids: list[str]
     ) -> list[Vocabulary]:
-        """Every Vocabulary the user saved in specific passages of one book, deduped by
-        word and ordered by cn. Drives the Book -> Lesson -> Part vocab filter; the
+        """Every sense the user saved in specific passages of one book, deduped and
+        ordered by cn. Drives the Book -> Lesson -> Part vocab filter; the
         book_code join ignores any passage_id that is not part of the book."""
         if not passage_ids:
             return []
         return (
             self.session.query(Vocabulary)
-            .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
+            .join(UserSavedWord, UserSavedWord.word_id == Vocabulary.id)
             .join(LessonPassage, LessonPassage.lesson_id == UserSavedWord.lesson_id)
             .filter(
                 UserSavedWord.user_id == user_id,
@@ -73,7 +72,7 @@ class UserSavedWordRepository:
                 UserSavedWord.lesson_id.in_(passage_ids),
             )
             .distinct()
-            .order_by(Vocabulary.cn)
+            .order_by(Vocabulary.cn, Vocabulary.id)
             .all()
         )
 
@@ -97,28 +96,40 @@ class UserSavedWordRepository:
     def list_vocab_for_users_in_passages(
         self, user_ids: list[int], passage_ids: list[str]
     ) -> list[Vocabulary]:
-        """Deduped union of several users' saved Vocabulary within a set of passages,
+        """Deduped union of several users' saved senses within a set of passages,
         ordered by cn. Builds the shared word pool for a Learn Together book room."""
         return (
             self.session.query(Vocabulary)
-            .join(UserSavedWord, UserSavedWord.cn == Vocabulary.cn)
+            .join(UserSavedWord, UserSavedWord.word_id == Vocabulary.id)
             .filter(
                 UserSavedWord.user_id.in_(user_ids),
                 UserSavedWord.lesson_id.in_(passage_ids),
             )
             .distinct()
-            .order_by(Vocabulary.cn)
+            .order_by(Vocabulary.cn, Vocabulary.id)
             .all()
         )
 
-    def exists(self, user_id: int, passage_id: str, cn: str) -> bool:
-        """Return True if the (user_id, lesson_id, cn) row already exists."""
+    def list_saved(self, user_id: int, passage_id: str) -> list[UserSavedWord]:
+        """The user's saved rows for the passage, ordered by word, then sense."""
         return (
             self.session.query(UserSavedWord)
             .filter(
                 UserSavedWord.user_id == user_id,
                 UserSavedWord.lesson_id == passage_id,
-                UserSavedWord.cn == cn,
+            )
+            .order_by(UserSavedWord.cn, UserSavedWord.word_id)
+            .all()
+        )
+
+    def exists(self, user_id: int, passage_id: str, word_id: int) -> bool:
+        """Return True if the user already saved this sense for the passage."""
+        return (
+            self.session.query(UserSavedWord)
+            .filter(
+                UserSavedWord.user_id == user_id,
+                UserSavedWord.lesson_id == passage_id,
+                UserSavedWord.word_id == word_id,
             )
             .first()
             is not None
@@ -128,9 +139,9 @@ class UserSavedWordRepository:
     # CREATE
     # ------------------------------------------------------------------
 
-    def add(self, user_id: int, passage_id: str, cn: str) -> UserSavedWord:
-        """Insert a new saved-word row and return it."""
-        row = UserSavedWord(user_id=user_id, lesson_id=passage_id, cn=cn)
+    def add(self, user_id: int, passage_id: str, word_id: int, cn: str) -> UserSavedWord:
+        """Insert a saved sense; `cn` must be the word of `word_id`."""
+        row = UserSavedWord(user_id=user_id, lesson_id=passage_id, word_id=word_id, cn=cn)
         self.session.add(row)
         self.session.flush()
         return row
@@ -139,9 +150,9 @@ class UserSavedWordRepository:
     # DELETE
     # ------------------------------------------------------------------
 
-    def remove(self, user_id: int, passage_id: str, cn: str) -> bool:
+    def remove(self, user_id: int, passage_id: str, word_id: int) -> bool:
         """
-        Delete a saved-word row.
+        Delete a saved sense.
 
         Returns:
             True if a row was deleted, False if it did not exist.
@@ -151,7 +162,7 @@ class UserSavedWordRepository:
             .filter(
                 UserSavedWord.user_id == user_id,
                 UserSavedWord.lesson_id == passage_id,
-                UserSavedWord.cn == cn,
+                UserSavedWord.word_id == word_id,
             )
             .delete(synchronize_session=False)
         )

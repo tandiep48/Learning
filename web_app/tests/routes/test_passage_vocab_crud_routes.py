@@ -68,7 +68,7 @@ def test_add_passage_vocab_endpoint_success(client):
     body = resp.get_json()
     assert body["success"] is True
     assert body["data"]["cn"] == "你好"
-    mock_add.assert_called_once_with("H1_1_1", "你好")
+    mock_add.assert_called_once_with("H1_1_1", "你好", None)
 
 
 def test_add_passage_vocab_endpoint_rejects_non_json_body(client):
@@ -112,3 +112,27 @@ def test_remove_passage_vocab_endpoint_not_found(client):
 
     assert resp.status_code == 404
     assert resp.get_json()["success"] is False
+
+
+# ---------------------------------------------------------------------------
+# Words with several senses
+# ---------------------------------------------------------------------------
+
+def test_word_id_is_passed_on(client):
+    module = "routes.passage_vocab.passage_vocab_crud_routes"
+    with patch(f"{module}.add_passage_vocab", return_value={}) as add, \
+         patch(f"{module}.remove_passage_vocab", return_value={}) as remove:
+        client.post("/api/admin/passage/H1_1_1/vocabulary", json={"cn": "会", "word_id": 70})
+        client.delete("/api/admin/passage/H1_1_1/vocabulary/会?word_id=70")
+
+    add.assert_called_once_with("H1_1_1", "会", 70)
+    remove.assert_called_once_with("H1_1_1", "会", "70")
+
+
+def test_an_ambiguous_word_lists_its_senses(client):
+    error = PassageVocabularyServiceError("Send the 'word_id'.", details={"senses": [VOCAB_ITEM]})
+    with patch("routes.passage_vocab.passage_vocab_crud_routes.add_passage_vocab", side_effect=error):
+        resp = client.post("/api/admin/passage/H1_1_1/vocabulary", json={"cn": "会"})
+
+    assert resp.status_code == 400
+    assert resp.get_json()["details"] == {"senses": [VOCAB_ITEM]}

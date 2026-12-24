@@ -15,8 +15,9 @@ from __future__ import annotations
 from sqlalchemy.exc import IntegrityError
 
 from entity.database import SessionLocal
+from entity.vocabulary.cards import word_cards
 from entity.vocabulary.repository import VocabRepository
-from entity.validation import HSK_LEVELS, require_str, optional_str, optional_one_of
+from entity.validation import require_str, optional_str
 
 
 # ---------------------------------------------------------------------------
@@ -38,7 +39,7 @@ def _validate_vocab_payload(data: dict) -> dict:
     Validate the optional vocabulary fields present in `data` (type + length,
     matching the `vocabulary` table's column sizes). `cn` is validated by the
     caller since it has different required/duplicate-check semantics on
-    create vs. update.
+    create vs. update. `hsk_level` is ignored: it comes from the lessons.
     """
     payload: dict = {}
     if "pinyin" in data:
@@ -49,8 +50,6 @@ def _validate_vocab_payload(data: dict) -> dict:
         payload["meaning_vn"] = optional_str(VocabServiceError, "meaning_vn", data["meaning_vn"])
     if "audio_key" in data:
         payload["audio_key"] = optional_str(VocabServiceError, "audio_key", data["audio_key"], 100)
-    if "hsk_level" in data:
-        payload["hsk_level"] = optional_one_of(VocabServiceError, "hsk_level", data["hsk_level"], HSK_LEVELS)
     if "source" in data:
         payload["source"] = optional_str(VocabServiceError, "source", data["source"], 50)
     return payload
@@ -185,9 +184,13 @@ def update_vocab(vocab_id: int, data: dict) -> dict:
     session = SessionLocal()
     try:
         repo = VocabRepository(session)
-        vocab = repo.update(vocab_id, payload)
+        vocab = repo.get_by_id(vocab_id)
         if not vocab:
             raise VocabServiceError(f"Vocabulary with id={vocab_id} not found.", 404)
+        # A word may have several senses, so only a rename onto another word is refused.
+        if payload.get("cn", vocab.cn) != vocab.cn and repo.get_by_cn(payload["cn"]):
+            raise VocabServiceError("A vocabulary entry with that 'cn' already exists.")
+        vocab = repo.update(vocab_id, payload)
         session.commit()
         return vocab.to_dict()
     except VocabServiceError:
@@ -195,7 +198,7 @@ def update_vocab(vocab_id: int, data: dict) -> dict:
         raise
     except IntegrityError:
         session.rollback()
-        raise VocabServiceError("A vocabulary entry with that 'cn' already exists.")
+        raise VocabServiceError("This word is linked to a lesson, so its 'cn' cannot change.")
     except Exception:
         session.rollback()
         raise
@@ -207,17 +210,19 @@ def update_vocab(vocab_id: int, data: dict) -> dict:
 # Content lookups (course-wide vocab access used by the trainer/dashboard)
 # ---------------------------------------------------------------------------
 
-def get_course_vocab():
-    """Every vocabulary row as a pandas DataFrame, ordered by hsk_level then id."""
+def get_course_vocab(hsk_level: str | None = None):
+    """One row per word as a pandas DataFrame, ordered by hsk_level then id.
+
+    With `hsk_level`, only the words and senses of that level.
+    """
     import pandas as pd
 
     session = SessionLocal()
     try:
-        items = VocabRepository(session).get_all_ordered()
+        cards = word_cards(VocabRepository(session).get_all_ordered(hsk_level))
         return pd.DataFrame(
-            [(v.cn, v.pinyin, v.meaning_vn, v.meaning_en, v.audio_key, v.hsk_level) for v in items],
-            columns=["word", "pinyin", "meaning_vn", "meaning_en", "audio_key", "level"],
-        )
+            cards, columns=["cn", "pinyin", "meaning_vn", "meaning_en", "audio_key", "hsk_level"],
+        ).rename(columns={"cn": "word", "hsk_level": "level"})
     finally:
         SessionLocal.remove()
 
@@ -239,33 +244,6 @@ def get_existing_vocab_words(words: list[str]) -> set[str]:
         SessionLocal.remove()
 
 
-def get_vocab_lessons(hsk_level: str, lesson_size: int = 10) -> list[dict]:
-    """
-    Returns a list of lesson groups for a given HSK level.
-    Each lesson contains lesson_size words.
-    Returns: [{lesson: 1, start_idx: 0, end_idx: 9, word_count: 10, preview: ['你','好',...]}, ...]
-    """
-    session = SessionLocal()
-    try:
-        words = VocabRepository(session).get_words_by_hsk_level(hsk_level)
-        lessons = []
-        for i in range(0, len(words), lesson_size):
-            chunk = words[i:i + lesson_size]
-            lessons.append({
-                "lesson": (i // lesson_size) + 1,
-                "start_idx": i,
-                "end_idx": i + len(chunk) - 1,
-                "word_count": len(chunk),
-                "preview": chunk[:4],  # first 4 words as preview
-            })
-        return lessons
-    except Exception as e:
-        print(f"⚠️ Database query failed (get_vocab_lessons): {e}")
-        return []
-    finally:
-        SessionLocal.remove()
-
-
 def get_all_vn_meanings() -> list[str]:
     """Every distinct, non-empty Vietnamese meaning."""
     session = SessionLocal()
@@ -276,20 +254,32 @@ def get_all_vn_meanings() -> list[str]:
 
 
 def get_vocabulary_by_words(words: list[str]) -> list[dict]:
-    """Vocabulary rows for a set of Chinese words (used by the dashboard word cards)."""
+    """One card per word, with all its senses joined (used by the dashboard word cards).
+
+    `senses` lists each sense apart, with its `word_id`, so a learner can pick the one
+    to save.
+    """
     words = [w for w in (words or []) if w]
     if not words:
         return []
     session = SessionLocal()
     try:
-        items = VocabRepository(session).get_by_words(words)
-        return [
-            {
-                "word": v.cn, "pinyin": v.pinyin, "meaning_vn": v.meaning_vn,
-                "meaning_en": v.meaning_en, "audio_key": v.audio_key, "hsk_level": v.hsk_level,
-            }
-            for v in items
-        ]
+        senses = VocabRepository(session).get_by_words(words)
+        by_word: dict[str, list[dict]] = {}
+        for sense in senses:
+            by_word.setdefault(sense.cn, []).append({
+                "word_id": sense.id,
+                "pinyin": sense.pinyin or "",
+                "meaning_vn": sense.meaning_vn or "",
+                "meaning_en": sense.meaning_en or "",
+                "audio_key": sense.audio_key or "",
+                "hsk_level": sense.hsk_level or "",
+            })
+        cards = word_cards(senses)
+        for card in cards:
+            card["senses"] = by_word[card["cn"]]
+            card["word"] = card.pop("cn")
+        return cards
     finally:
         SessionLocal.remove()
 

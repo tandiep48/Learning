@@ -113,6 +113,7 @@ class ProgressRepository:
         """(lesson_id, cn) rows for every passage/word pair at a given HSK level."""
         return self.session.execute(
             select(LessonPassage.lesson_id, PassageVocabulary.cn)
+            .distinct()  # A lesson can teach two senses of a word.
             .select_from(LessonPassage)
             .outerjoin(PassageVocabulary, PassageVocabulary.lesson_id == LessonPassage.lesson_id)
             .where(LessonPassage.hsk_level.in_(hsk_level_variants(hsk_level)))
@@ -148,7 +149,9 @@ class ProgressRepository:
         return [
             r[0]
             for r in self.session.execute(
-                select(PassageVocabulary.cn).where(PassageVocabulary.lesson_id == passage_id)
+                select(PassageVocabulary.cn)
+                .where(PassageVocabulary.lesson_id == passage_id)
+                .distinct()  # A lesson can teach two senses of a word.
             ).all()
             if r[0]
         ]

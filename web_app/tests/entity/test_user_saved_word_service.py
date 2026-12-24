@@ -134,3 +134,110 @@ def test_get_competition_book_words_skips_db_when_either_side_is_empty():
         assert service.get_competition_book_words(None, None) == []
 
     session_local.assert_not_called()
+
+
+# ----------------------------------------------------------------------
+# get_saved_senses / add_saved_word / remove_saved_word
+# ----------------------------------------------------------------------
+
+class FakeSaved:
+    def __init__(self, word_id, cn):
+        self.word_id = word_id
+        self.cn = cn
+
+
+def test_get_saved_senses_returns_word_id_and_word():
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.list_saved.return_value = [FakeSaved(310, "还"), FakeSaved(828, "还")]
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "UserSavedWordRepository", return_value=repo):
+        result = service.get_saved_senses(7, "GCS_1_1")
+
+    assert result == [{"word_id": 310, "cn": "还"}, {"word_id": 828, "cn": "还"}]
+    repo.list_saved.assert_called_once_with(7, "GCS_1_1")
+    session_local.remove.assert_called_once()
+
+
+def _add(word_id=828, *, passage=True, sense=True, exists=False):
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.exists.return_value = exists
+    passages, vocab = MagicMock(), MagicMock()
+    passages.get_by_id.return_value = object() if passage else None
+    vocab.get_by_id.return_value = FakeVocab(cn="还", pinyin="huán") if sense else None
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "PassageRepository", return_value=passages), \
+         patch.object(service, "VocabRepository", return_value=vocab), \
+         patch.object(service, "UserSavedWordRepository", return_value=repo):
+        try:
+            return service.add_saved_word(7, "GCS_1_1", word_id), session, repo, None
+        except service.UserSavedWordServiceError as error:
+            return None, session, repo, error
+
+
+def test_add_saved_word_stores_the_sense_with_its_word():
+    result, session, repo, error = _add()
+
+    assert error is None
+    assert result == {"message": "'还' saved.", "lesson_id": "GCS_1_1", "word_id": 828, "cn": "还"}
+    repo.add.assert_called_once_with(7, "GCS_1_1", 828, "还")
+    session.commit.assert_called_once()
+
+
+def test_add_saved_word_rejects_an_unknown_passage():
+    _, session, repo, error = _add(passage=False)
+
+    assert error.status_code == 404
+    repo.add.assert_not_called()
+    session.rollback.assert_called_once()
+
+
+def test_add_saved_word_rejects_an_unknown_sense():
+    _, _, repo, error = _add(sense=False)
+
+    assert error.status_code == 404
+    assert "828" in error.message
+    repo.add.assert_not_called()
+
+
+def test_add_saved_word_rejects_a_sense_already_saved():
+    _, _, repo, error = _add(exists=True)
+
+    assert error.status_code == 409
+    repo.exists.assert_called_once_with(7, "GCS_1_1", 828)
+    repo.add.assert_not_called()
+
+
+def test_remove_saved_word_removes_only_that_sense():
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.remove.return_value = True
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "UserSavedWordRepository", return_value=repo):
+        result = service.remove_saved_word(7, "GCS_1_1", 828)
+
+    assert result["word_id"] == 828
+    repo.remove.assert_called_once_with(7, "GCS_1_1", 828)
+    session.commit.assert_called_once()
+
+
+def test_remove_saved_word_404s_when_not_saved():
+    session, session_local = _mock_session()
+    repo = MagicMock()
+    repo.remove.return_value = False
+
+    with patch.object(service, "SessionLocal", session_local), \
+         patch.object(service, "UserSavedWordRepository", return_value=repo):
+        try:
+            service.remove_saved_word(7, "GCS_1_1", 828)
+        except service.UserSavedWordServiceError as error:
+            assert error.status_code == 404
+        else:
+            raise AssertionError("expected a 404")
+
+    session.commit.assert_not_called()
+    session.rollback.assert_called_once()

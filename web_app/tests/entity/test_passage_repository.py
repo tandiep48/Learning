@@ -58,7 +58,7 @@ def test_passage_and_picker_vocab_queries_match_both_hsk_and_h_levels():
     # Create lesson_vocab_info directly without FK constraints for lightweight SQLite test.
     with engine.begin() as conn:
         conn.exec_driver_sql(
-            "CREATE TABLE lesson_vocab_info (lesson_id VARCHAR(100), cn VARCHAR(100), PRIMARY KEY (lesson_id, cn))"
+            "CREATE TABLE lesson_vocab_info (lesson_id VARCHAR(100), word_id INTEGER, cn VARCHAR(100), PRIMARY KEY (lesson_id, word_id))"
         )
     session = Session(engine)
     try:
@@ -66,9 +66,10 @@ def test_passage_and_picker_vocab_queries_match_both_hsk_and_h_levels():
             LessonPassage(lesson_id="H1_2_1", hsk_level="HSK1"),
             LessonPassage(lesson_id="H1_16_1", hsk_level="H1"),
             LessonPassage(lesson_id="H7_1_1", hsk_level="H7"),
-            PassageVocabulary(lesson_id="H1_2_1", cn="你"),
-            PassageVocabulary(lesson_id="H1_16_1", cn="早饭"),
-            PassageVocabulary(lesson_id="H7_1_1", cn="高瞻远瞩"),
+            PassageVocabulary(lesson_id="H1_2_1", word_id=1, cn="你"),
+            PassageVocabulary(lesson_id="H1_2_1", word_id=2, cn="你"),  # Another sense.
+            PassageVocabulary(lesson_id="H1_16_1", word_id=3, cn="早饭"),
+            PassageVocabulary(lesson_id="H7_1_1", word_id=4, cn="高瞻远瞩"),
         ])
         session.commit()
 
@@ -86,6 +87,7 @@ def test_passage_and_picker_vocab_queries_match_both_hsk_and_h_levels():
             ("H1_16_1", "早饭"),
             ("H1_2_1", "你"),
         ]
+        assert prog_repo.get_passage_vocab_words("H1_2_1") == ["你"]
         assert prog_repo.get_passage_vocab_rows("HSK7") == [("H7_1_1", "高瞻远瞩")]
     finally:
         session.close()
