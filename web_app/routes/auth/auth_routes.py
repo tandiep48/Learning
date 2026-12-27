@@ -14,6 +14,8 @@ from entity.user.service import (
 )
 from entity.role.service import DEFAULT_ROLE, get_permissions
 from entity.user.profile_service import record_login
+from routes.auth.verification_routes import send_first_code
+from service import mail_service
 from service.i18n_service import t
 from service.gcs_service import avatar_url
 from service.token_service import generate_auth_token
@@ -79,6 +81,8 @@ def _serialize_user(user: User) -> dict:
         "created_at": user.created_at,
         "google_linked": user.google_linked,
         "email_verified": user.email_verified,
+        # False while mail is off: nobody could get a code, so nobody is reminded.
+        "verification_required": not user.email_verified and mail_service.is_configured(),
     }
 
 def _ok(data, status_code: int = 200):
@@ -192,6 +196,7 @@ def api_register():
         return _error(exc.message, exc.status_code)
 
     user_data = get_user_by_username(username)
+    send_first_code(user_data['id'])
     return _start_session(user_data, 201)
 
 

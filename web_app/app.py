@@ -27,7 +27,7 @@ from routes.vocab import vocab_bp, vocab_crud_bp
 from routes.lesson import lesson_bp
 from routes.practice import practice_bp
 from routes.competition import competition_bp
-from routes.auth import auth_bp, get_user_by_id
+from routes.auth import auth_bp, get_user_by_id, verification_bp
 from service.token_service import load_auth_token
 from routes.user import user_bp, user_crud_bp, profile_bp
 from routes.support import support_bp, support_admin_bp
@@ -104,6 +104,7 @@ app.register_blueprint(lesson_bp)
 app.register_blueprint(practice_bp)
 app.register_blueprint(competition_bp)
 app.register_blueprint(auth_bp)
+app.register_blueprint(verification_bp)
 app.register_blueprint(user_bp)
 app.register_blueprint(profile_bp)
 app.register_blueprint(vocab_crud_bp)
