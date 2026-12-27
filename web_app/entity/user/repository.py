@@ -43,7 +43,7 @@ class UserRepository:
         Args:
             page:      1-indexed page number.
             page_size: Items per page (max 100).
-            search:    Optional case-insensitive match on username or email.
+            search:    Optional case-insensitive match on username, email or full name.
 
         Returns:
             (items, total_count)
@@ -52,7 +52,9 @@ class UserRepository:
         if search:
             pattern = f"%{search}%"
             query = query.filter(
-                User.username.ilike(pattern) | User.email.ilike(pattern)
+                User.username.ilike(pattern)
+                | User.email.ilike(pattern)
+                | User.full_name.ilike(pattern)
             )
 
         total = query.count()
@@ -77,18 +79,23 @@ class UserRepository:
         )
 
     def get_by_email(self, email: str) -> Optional[User]:
-        """Return a single User by email (unique), or None."""
+        """Return a single User by email (ignoring case), or None."""
         return (
             self.session.query(User)
-            .filter(User.email == email)
+            .filter(func.lower(User.email) == email.lower())
+            .order_by(User.email_verified.desc(), User.id)
             .first()
         )
+
+    def get_by_google_sub(self, google_sub: str) -> Optional[User]:
+        """Return the User linked to this Google account id, or None."""
+        return self.session.query(User).filter(User.google_sub == google_sub).first()
 
     def exists_by_username_or_email(self, username: str, email: str) -> bool:
         """Return True if a user with this username or email already exists."""
         return (
             self.session.query(User.id)
-            .filter((User.username == username) | (User.email == email))
+            .filter((User.username == username) | (func.lower(User.email) == email.lower()))
             .first()
             is not None
         )
@@ -226,8 +233,10 @@ class UserRepository:
         Insert a new user.
 
         Args:
-            data: Dict with keys "username", "email", "password" (already
-                  hashed by the service layer) and optional "level" and "role".
+            data: Dict with keys "username", "email", "password" (already hashed
+                  by the service layer; None for a Google-only account) and
+                  optional "level", "role", "full_name", "google_sub" and
+                  "email_verified".
 
         Returns:
             The newly created User (after flush).
@@ -241,6 +250,9 @@ class UserRepository:
             password=data["password"],
             level=data.get("level", 1),
             role=data.get("role", DEFAULT_ROLE),
+            full_name=data.get("full_name"),
+            google_sub=data.get("google_sub"),
+            email_verified=data.get("email_verified", False),
         )
         self.session.add(user)
         self.session.flush()  # flush to get the auto-generated id
@@ -271,6 +283,8 @@ class UserRepository:
         updatable_fields = {
             "username", "email", "password", "level",
             "avatar_path", "hanzi_font", "hanzi_script", "ui_language", "role",
+            "full_name", "target_level", "learning_goal", "daily_goal_minutes",
+            "last_login_at", "email_verified", "google_sub",
         }
         for field in updatable_fields:
             if field in data:

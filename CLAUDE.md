@@ -78,6 +78,7 @@ Response envelope everywhere: `{"success": true, "data": ...}` or `{"success": f
 
 - Web: Flask-Login session cookie. Mobile: signed bearer token (`service/token_service.py`), loaded by `request_loader` in `app.py`, so any `@login_required` route accepts both.
 - Unauthenticated requests return JSON 401 (no login page).
+- Free learning: visitors may read lessons 1-2 of each HSK level. Lesson content routes call `lesson_access_error(*lesson_ids)` (`routes/auth/lesson_access.py`) instead of `@login_required`; keep it in step with `yi-chinese-manage/lib/lessons/freeLessons.ts`. Routes that save progress stay `@login_required`. Visitors send their language in `X-UI-Language`.
 - Roles/permissions: `entity/role/`; permission strings are `<resource>:read|write|delete`, plus `manage:access`. Roles: `student`, `editor` (content), `analyst` (only `student_progress:read`), `admin`.
 
 ## Runtime gotchas
@@ -96,12 +97,13 @@ Learning/
 ├── .github/workflows/deploy.yml
 ├── schema_sql_file/
 │   ├── schema.sql              # Full schema, grouped by domain
-│   ├── insert_hsk_v3_*.sql     # HSK v3 seed data (grammar, lesson lines, vocab info, translation)
+│   ├── insert_hsk_v3_*.sql     # HSK v3 seed data (grammar, lesson lines, vocab info, translation, part titles; titles go after clear_old_hsk_titles.sql)
 │   ├── rename_*.sql            # One-off migrations
 │   ├── clear_old_hsk_progress.sql # One-off: clears progress on the old HSK lessons, run before migrate_vocabulary.py
 │   ├── delete_empty_hsk_parts.sql # Deletes old HSK lesson parts that have no lines, words or content
 │   ├── clear_old_hsk_titles.sql # Clears the titles HSK 1-6 parts kept from the old lessons
 │   ├── link_saved_words_to_senses.sql # One-off, after migrate_vocabulary.py: keys user_saved_word by sense (word_id), one row per sense of each old saved word
+│   ├── add_user_profile_and_verification.sql # Profile, Google sign-in and email verification columns; run before deploying that API
 │   ├── RELEASE_WORD_SENSES.md  # Production runbook: order of the scripts above, checks, rollback
 │   ├── update_schema.py
 │   ├── set_user_role.py        # Grant a role to a user
@@ -146,7 +148,8 @@ Learning/
 | `user_learning_state`, `user_lesson_milestone`, `user_lesson_part_progress` | Per-user progress |
 | `user_saved_word` | Senses a user saved from a book lesson: one row per `word_id` (`cn` repeats its word). `/api/vocab/saved` takes `{lesson_id, word_id}`; `/api/vocab/lookup-batch` lists each word's `senses` to pick from |
 | `competition` | Learn Together rooms (vocab / lesson / book modes) |
-| `user`, `role` | Accounts, roles, permissions |
+| `user`, `role` | Accounts, roles, permissions. `user/profile_service.py`: optional learner details; `user/google_service.py`: finds or creates the account of a Google identity (`password` is NULL until the owner sets one) |
+| `email_verification` | The latest emailed code per unverified account (hashed, 15 minutes, 5 tries) |
 | `support` | Support tickets |
 
 ## Routes (`web_app/routes/`)
@@ -159,20 +162,24 @@ Learning/
 | `/api/competition` | `competition_bp` (+ Socket.IO in `service/competition_socket.py`) | Learn Together |
 | `/api/translation`, `/api/i18n` | read endpoints | Learner |
 | `/api/support` | `support_bp` | Learner |
-| `/api/auth` | `auth_bp` | Login, register, logout, `me`, mobile `token` |
-| `/api/user` | `user_bp` | Profile, stats, preferences (font, script, UI language), change password |
+| `/api/auth` | `auth_bp`, `verification_bp` | Login, register, logout, `me`, mobile `token`, `config`, `google`, `verify-email` (`/send`) |
+| `/api/user` | `user_bp`, `profile_bp` | Profile (`PUT /profile`), stats, preferences (font, script, UI language), change password |
 | `/api/admin/{vocab,user,passage,question,book,grammar_rule,grammar_context,support}` | `*_crud_bp` | Admin (permission-guarded) |
 | `/api/admin/passage/<id>/lines`, `/api/admin/passage/<id>/vocabulary` | `passage_line_crud_bp`, `passage_vocab_crud_bp` | Admin |
+| `/api/admin/import` | `bulk_import_bp` | Admin: spreadsheet import of vocabulary, lessons, grammar rules, grammar contexts, translations (checks the permission of each kind itself) |
 | `/practice_image`, `/practice_audio`, `/audio`, `/lesson_audio`, `/lesson-image`, `/lesson-cover` | `app.py` | GCS redirects |
 
 ## Services (`web_app/service/`)
 
 | File | Purpose |
 | --- | --- |
+| `bulk_import/` | Spreadsheet import: `parser.py` reads the file, one importer per kind, `jobs.py` checks then saves in small background batches. Jobs are in memory, so it needs the single worker; importers must not flush (the preview rolls back) |
 | `competition_socket.py` | Socket.IO events for Learn Together rooms |
 | `gcs_service.py` | Builds GCS URLs for audio/images/covers |
+| `google_auth_service.py` | Verifies Google ID tokens (`GOOGLE_CLIENT_ID`; unset = off) |
 | `i18n_service.py` | Current UI language (`get_current_lang`) |
 | `lesson_task_service.py` | Lesson trainer task sampling and HSK-level normalization |
+| `mail_service.py` | Plain-text mail over SMTP (`SMTP_*`, `MAIL_FROM`; unset = off, and nobody is asked to verify) |
 | `rate_limit.py` | Flask-Limiter setup, `limiter`, `HEAVY_LIMIT` |
 | `token_service.py` | Signed mobile bearer tokens |
 

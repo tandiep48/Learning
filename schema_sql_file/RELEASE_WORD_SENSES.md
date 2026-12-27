@@ -115,7 +115,8 @@ It must end with `all checks passed; committed`. On any failure nothing has chan
 for f in link_saved_words_to_senses schema add_is_old_data add_analyst_role \
          insert_hsk_v3_lesson_lines insert_hsk_v3_lesson_vocab_info \
          insert_hsk_v3_grammar insert_hsk_v3_translation \
-         delete_empty_hsk_parts clear_old_hsk_titles; do
+         delete_empty_hsk_parts clear_old_hsk_titles \
+         insert_hsk_v3_lesson_info_titles; do
   echo "== $f"; sql release/schema_sql_file/$f.sql || break
 done
 ```

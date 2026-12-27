@@ -41,6 +41,7 @@ _MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 255
 _MIN_LEVEL, _MAX_LEVEL = 1, 6
 MAX_USERNAME_LEN = 50
+MAX_EMAIL_LEN = 254
 
 
 def _clamp_page_size(page_size: int) -> int:
@@ -73,8 +74,8 @@ def _validate_email(email: str) -> str:
     value = (email or "").strip()
     if not value:
         raise UserServiceError("Field 'email' is required.")
-    if len(value) > 50:
-        raise UserServiceError("Field 'email' must be 50 characters or fewer.")
+    if len(value) > MAX_EMAIL_LEN:
+        raise UserServiceError(f"Field 'email' must be {MAX_EMAIL_LEN} characters or fewer.")
     if not _EMAIL_PATTERN.match(value):
         raise UserServiceError("Field 'email' is not a valid email address.")
     return value
@@ -274,6 +275,9 @@ def update_user(user_id: int, data: dict) -> dict:
                 raise UserServiceError(
                     f"Email '{payload['email']}' is already registered.", 409
                 )
+            # Nobody has proved they own the new address yet.
+            if payload["email"].lower() != (target.email or "").lower():
+                payload["email_verified"] = False
 
         user = repo.update(user_id, payload)
         session.commit()

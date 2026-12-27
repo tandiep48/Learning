@@ -75,14 +75,32 @@ ON CONFLICT (name) DO NOTHING;
 CREATE TABLE IF NOT EXISTS users (
     id           BIGSERIAL PRIMARY KEY,
     username     VARCHAR(50)  NOT NULL UNIQUE,
-    email        VARCHAR(50)  NOT NULL UNIQUE,
-    password     VARCHAR(255) NOT NULL,
+    email        VARCHAR(254) NOT NULL UNIQUE,
+    password     VARCHAR(255),              -- NULL: signs in with Google only
     level        SMALLINT DEFAULT 1,
     avatar_path  TEXT,
     hanzi_font   TEXT DEFAULT 'Noto Sans',
     hanzi_script TEXT DEFAULT 'simplified',
     ui_language  TEXT DEFAULT 'en',
-    role         VARCHAR(30) NOT NULL DEFAULT 'student' REFERENCES roles(name) ON UPDATE CASCADE
+    role         VARCHAR(30) NOT NULL DEFAULT 'student' REFERENCES roles(name) ON UPDATE CASCADE,
+    full_name          VARCHAR(100),
+    target_level       SMALLINT,            -- HSK level aimed for (1-9)
+    learning_goal      VARCHAR(20),         -- see LEARNING_GOALS in entity/user/profile_service.py
+    daily_goal_minutes SMALLINT,
+    created_at         TIMESTAMPTZ DEFAULT NOW(),  -- NULL: account older than this column
+    last_login_at      TIMESTAMPTZ,
+    email_verified     BOOLEAN NOT NULL DEFAULT FALSE,
+    google_sub         VARCHAR(255)         -- Google account id, unique (uq_users_google_sub)
+);
+
+-- The latest code emailed to each unverified account (hashed).
+CREATE TABLE IF NOT EXISTS email_verifications (
+    user_id    BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    email      VARCHAR(254) NOT NULL,
+    code_hash  CHAR(64)     NOT NULL,
+    attempts   SMALLINT     NOT NULL DEFAULT 0,
+    sent_at    TIMESTAMPTZ  NOT NULL,
+    expires_at TIMESTAMPTZ  NOT NULL
 );
 
 
@@ -550,6 +568,21 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS hanzi_script TEXT DEFAULT 'simplified
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ui_language  TEXT DEFAULT 'en';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(30) NOT NULL DEFAULT 'student'
     REFERENCES roles(name) ON UPDATE CASCADE;
+
+-- Same steps as add_user_profile_and_verification.sql, which explains their order.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name          VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS target_level       SMALLINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS learning_goal      VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS daily_goal_minutes SMALLINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at         TIMESTAMPTZ;
+ALTER TABLE users ALTER COLUMN created_at SET DEFAULT NOW();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at      TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified     BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub         VARCHAR(255);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users (google_sub);
+ALTER TABLE users ALTER COLUMN password DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN email TYPE VARCHAR(254);
 
 ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS book_code VARCHAR(20);
 ALTER TABLE lesson_info     ADD COLUMN IF NOT EXISTS title_en  VARCHAR(255);

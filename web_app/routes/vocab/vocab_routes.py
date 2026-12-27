@@ -29,7 +29,8 @@ from entity.vocabulary.service import (
     get_vocabulary_by_words,
 )
 from entity.passage_vocabulary.service import get_passage_vocab
-from entity.passage.service import get_passage_book_code
+from entity.passage.service import get_passage_book_code, get_passage_content
+from routes.auth.lesson_access import is_guest, lesson_access_error
 from entity.progress.service import get_saved_books
 from number_part import is_number_part, number_vocab_rows
 from service.i18n_service import get_current_lang
@@ -252,13 +253,25 @@ def paginate_rows(rows, page, page_size):
 
 _word_cache: dict = {}
 
+def _lesson_words(lesson_id):
+    passage = get_passage_content(lesson_id) or {"lines": []}
+    return {token for line in passage["lines"] for token in line["tokens"]}
+
+
 @vocab_bp.route('/lookup-batch', methods=['GET'])
-@login_required
 def lookup_batch():
+    # A visitor can look up only the words of a free lesson.
+    lesson_id = request.args.get('lesson_id', '')
+    denied = lesson_access_error(lesson_id)
+    if denied:
+        return denied
     raw = request.args.get('words', '').strip()
     if not raw:
         return jsonify({})
     words = list({w for w in raw.split(',') if w})[:80]
+    if is_guest():
+        allowed = _lesson_words(lesson_id)
+        words = [w for w in words if w in allowed]
 
     result = {}
     missing = []
@@ -474,7 +487,6 @@ def remove_saved_word_route():
 
 
 @vocab_bp.route('/words', methods=['POST'])
-@login_required
 def resolve_words():
     """Resolve a selection (explicit words and/or lesson_ids) into normalized word rows
     for the batch vocab trainer. No task generation — the client builds the activities."""
@@ -484,6 +496,10 @@ def resolve_words():
     single = data.get("lesson_id")
     if single:
         passage_ids.insert(0, single)
+    # Bare words come from the account-only vocabulary page.
+    denied = lesson_access_error(*passage_ids, *words)
+    if denied:
+        return denied
 
     # Passage rows already carry their own meaning_vn / meaning_en / pinyin / audio.
     # Keep them as-is: re-resolving every word through the master vocabulary table

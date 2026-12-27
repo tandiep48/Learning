@@ -34,6 +34,7 @@ from entity.user_lesson_milestone.service import (
 )
 from entity.user_saved_word.service import get_user_saved_vocab
 from entity.grammar_rule.service import get_grammar_for_lesson
+from routes.auth.lesson_access import lesson_access_error
 from number_part import NUMBER_PART_ID, is_number_part, number_vocab_rows
 from service.i18n_service import get_current_lang
 from service.lesson_task_service import build_lesson_tasks
@@ -262,6 +263,9 @@ def post_lesson_milestone():
 
 @lesson_bp.route('/passage/<passage_id>', methods=['GET'])
 def get_passage_detail(passage_id):
+    denied = lesson_access_error(passage_id)
+    if denied:
+        return denied
     if is_number_part(passage_id):
         return jsonify({"passage": {
             "lesson_id": NUMBER_PART_ID,
@@ -276,6 +280,9 @@ def get_passage_detail(passage_id):
 
 @lesson_bp.route('/vocab/<passage_id>', methods=['GET'])
 def get_passage_vocab_api(passage_id):
+    denied = lesson_access_error(passage_id)
+    if denied:
+        return denied
     if is_number_part(passage_id):
         return jsonify({"lesson_id": passage_id, "vocab": number_vocab_rows()})
     vocab = get_passage_vocab(passage_id)
@@ -294,6 +301,9 @@ def get_passage_vocab_api(passage_id):
 
 @lesson_bp.route('/grammar/<passage_id>', methods=['GET'])
 def get_passage_grammar(passage_id):
+    denied = lesson_access_error(passage_id)
+    if denied:
+        return denied
     try:
         parts = passage_id.split('_')
         hsk_level = parts[0].replace('H', '')
@@ -306,7 +316,6 @@ def get_passage_grammar(passage_id):
         return jsonify({"error": str(e)}), 400
 
 @lesson_bp.route('/start', methods=['POST'])
-@login_required
 def start_session():
     data = request.json
     passage_id = data.get("lesson_id")
@@ -315,6 +324,9 @@ def start_session():
         passage_ids = [passage_id]
     if not isinstance(passage_ids, list) or not passage_ids:
         return jsonify({"error": "lesson_id or lesson_ids is required"}), 400
+    denied = lesson_access_error(*passage_ids)
+    if denied:
+        return denied
 
     mode = "master" if data.get("mode") == "master" else "part"
     tasks = build_lesson_tasks(passage_ids, mode, lang=get_current_lang())

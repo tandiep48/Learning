@@ -28,6 +28,25 @@
         "have_account_prompt": "Đã có tài khoản?",
         "login_here": "Đăng nhập tại đây"
     },
+    "verification": {
+        "mail_subject": "Mã xác minh Yi Chinese của bạn",
+        "mail_body": "Mã xác minh Yi Chinese của bạn là {code}.\n\nMã có hiệu lực trong {minutes} phút. Nếu bạn không tạo tài khoản này, hãy bỏ qua email.\n",
+        "wrong_code": "Mã không đúng",
+        "expired": "Mã đã hết hạn. Hãy gửi mã mới.",
+        "too_many_attempts": "Bạn đã nhập sai quá nhiều lần. Hãy gửi mã mới.",
+        "wait": "Vui lòng đợi một phút trước khi yêu cầu mã khác",
+        "already_verified": "Email của bạn đã được xác minh",
+        "not_found": "Không tìm thấy tài khoản",
+        "mail_off": "Hiện chưa gửi được email",
+        "mail_failed": "Không gửi được email. Vui lòng thử lại sau."
+    },
+    "google": {
+        "not_configured": "Chưa hỗ trợ đăng nhập bằng Google",
+        "invalid": "Đăng nhập bằng Google thất bại. Vui lòng thử lại.",
+        "unreachable": "Không kết nối được với Google. Vui lòng thử lại.",
+        "email_unverified": "Hãy xác minh email với Google trước",
+        "account_unverified": "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu và xác minh email, sau đó bạn có thể dùng Google."
+    },
     "flash": {
         "invalid_login": "Tên đăng nhập hoặc mật khẩu không đúng",
         "username_no_spaces": "Tên đăng nhập không được chứa khoảng trắng",

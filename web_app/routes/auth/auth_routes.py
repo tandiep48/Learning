@@ -13,6 +13,10 @@ from entity.user.service import (
     create_user,
 )
 from entity.role.service import DEFAULT_ROLE, get_permissions
+from entity.user.google_service import UnverifiedAccountError, get_or_create_google_user
+from entity.user.profile_service import record_login
+from routes.auth.verification_routes import send_first_code
+from service import google_auth_service, mail_service
 from service.i18n_service import t
 from service.gcs_service import avatar_url
 from service.token_service import generate_auth_token
@@ -24,7 +28,7 @@ DEFAULT_HANZI_SCRIPT = 'simplified'
 DEFAULT_UI_LANGUAGE = 'vi'
 
 class User(UserMixin):
-    def __init__(self, id, username, email, level, avatar_path=None, hanzi_font=None, hanzi_script=None, ui_language=None, role=None):
+    def __init__(self, id, username, email, level, avatar_path=None, hanzi_font=None, hanzi_script=None, ui_language=None, role=None, account=None):
         self.id = id
         self.username = username
         self.email = email
@@ -34,25 +38,28 @@ class User(UserMixin):
         self.hanzi_script = hanzi_script or DEFAULT_HANZI_SCRIPT
         self.ui_language = ui_language or DEFAULT_UI_LANGUAGE
         self.role = role or DEFAULT_ROLE
+        # Profile details and sign-in state (User.to_auth_dict)
+        account = account or {}
+        self.full_name = account.get('full_name')
+        self.target_level = account.get('target_level')
+        self.learning_goal = account.get('learning_goal')
+        self.daily_goal_minutes = account.get('daily_goal_minutes')
+        self.created_at = account.get('created_at')
+        self.email_verified = bool(account.get('email_verified'))
+        self.google_linked = bool(account.get('google_linked'))
 
 def get_user_by_username(username):
     return get_user_auth_by_username(username)
 
 def get_user_by_id(user_id):
     data = get_user_auth_by_id(user_id)
-    if not data:
-        return None
-    return User(
-        data['id'], data['username'], data['email'], data['level'],
-        data['avatar_path'], data['hanzi_font'], data['hanzi_script'], data['ui_language'],
-        data.get('role'),
-    )
+    return _build_user(data) if data else None
 
 def _build_user(data: dict) -> User:
     return User(
         data['id'], data['username'], data['email'], data['level'],
         data.get('avatar_path'), data.get('hanzi_font'), data.get('hanzi_script'), data.get('ui_language'),
-        data.get('role'),
+        data.get('role'), data,
     )
 
 def _serialize_user(user: User) -> dict:
@@ -68,6 +75,15 @@ def _serialize_user(user: User) -> dict:
         "ui_language": user.ui_language,
         "role": user.role,
         "permissions": sorted(get_permissions(user.role)),
+        "full_name": user.full_name,
+        "target_level": user.target_level,
+        "learning_goal": user.learning_goal,
+        "daily_goal_minutes": user.daily_goal_minutes,
+        "created_at": user.created_at,
+        "google_linked": user.google_linked,
+        "email_verified": user.email_verified,
+        # False while mail is off: nobody could get a code, so nobody is reminded.
+        "verification_required": not user.email_verified and mail_service.is_configured(),
     }
 
 def _ok(data, status_code: int = 200):
@@ -86,6 +102,13 @@ def _text(data: dict, key: str) -> str:
     value = data.get(key)
     return value if isinstance(value, str) else ''
 
+def _start_session(user_data: dict, status_code: int = 200):
+    """Sign the account in with a session cookie and return it."""
+    user = _build_user(user_data)
+    login_user(user)
+    record_login(user.id)
+    return _ok(_serialize_user(user), status_code)
+
 def _check_credentials(data: dict):
     """(user_data, None) for a valid username + password, else (None, error response).
 
@@ -103,7 +126,9 @@ def _check_credentials(data: dict):
         return None, _error(t('flash.invalid_login'), 401)
 
     user_data = get_user_by_username(username)
-    if not user_data or not check_password_hash(user_data['password'], password):
+    # A Google-only account has no password hash to check.
+    if (not user_data or not user_data['password']
+            or not check_password_hash(user_data['password'], password)):
         return None, _error(t('flash.invalid_login'), 401)
     return user_data, None
 
@@ -125,9 +150,35 @@ def api_login():
     if failure:
         return failure
 
-    user = _build_user(user_data)
-    login_user(user)
-    return _ok(_serialize_user(user))
+    return _start_session(user_data)
+
+
+@auth_bp.route('/api/auth/config', methods=['GET'])
+def api_auth_config():
+    """What the sign-in page needs to know before anyone signs in."""
+    return _ok({"google_client_id": google_auth_service.client_id()})
+
+
+@auth_bp.route('/api/auth/google', methods=['POST'])
+@limiter.limit(AUTH_LIMIT)
+def api_google_login():
+    """Sign in, or up, with the ID token from Google's button: {"credential": "..."}."""
+    if current_user.is_authenticated:
+        return _ok(_serialize_user(current_user))
+
+    credential = _text(_json_object(), 'credential')
+    if not credential:
+        return _error(t('google.invalid'), 400)
+    try:
+        identity = google_auth_service.verify_credential(credential)
+        user_data = get_or_create_google_user(identity)
+    except google_auth_service.GoogleAuthError as exc:
+        return _error(t(f'google.{exc.key}'), exc.status_code)
+    except UnverifiedAccountError as exc:
+        return _error(t('google.account_unverified'), exc.status_code)
+    except UserServiceError as exc:
+        return _error(exc.message, exc.status_code)
+    return _start_session(user_data)
 
 
 @auth_bp.route('/api/auth/token', methods=['POST'])
@@ -143,6 +194,7 @@ def api_token():
         return failure
 
     user = _build_user(user_data)
+    record_login(user.id)
     return _ok({"token": generate_auth_token(user.id), "user": _serialize_user(user)})
 
 
@@ -172,9 +224,9 @@ def api_register():
     except UserServiceError as exc:
         return _error(exc.message, exc.status_code)
 
-    user = _build_user(get_user_by_username(username))
-    login_user(user)
-    return _ok(_serialize_user(user), 201)
+    user_data = get_user_by_username(username)
+    send_first_code(user_data['id'])
+    return _start_session(user_data, 201)
 
 
 @auth_bp.route('/api/auth/logout', methods=['POST'])
