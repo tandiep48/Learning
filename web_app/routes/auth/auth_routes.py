@@ -13,9 +13,10 @@ from entity.user.service import (
     create_user,
 )
 from entity.role.service import DEFAULT_ROLE, get_permissions
+from entity.user.google_service import UnverifiedAccountError, get_or_create_google_user
 from entity.user.profile_service import record_login
 from routes.auth.verification_routes import send_first_code
-from service import mail_service
+from service import google_auth_service, mail_service
 from service.i18n_service import t
 from service.gcs_service import avatar_url
 from service.token_service import generate_auth_token
@@ -149,6 +150,34 @@ def api_login():
     if failure:
         return failure
 
+    return _start_session(user_data)
+
+
+@auth_bp.route('/api/auth/config', methods=['GET'])
+def api_auth_config():
+    """What the sign-in page needs to know before anyone signs in."""
+    return _ok({"google_client_id": google_auth_service.client_id()})
+
+
+@auth_bp.route('/api/auth/google', methods=['POST'])
+@limiter.limit(AUTH_LIMIT)
+def api_google_login():
+    """Sign in, or up, with the ID token from Google's button: {"credential": "..."}."""
+    if current_user.is_authenticated:
+        return _ok(_serialize_user(current_user))
+
+    credential = _text(_json_object(), 'credential')
+    if not credential:
+        return _error(t('google.invalid'), 400)
+    try:
+        identity = google_auth_service.verify_credential(credential)
+        user_data = get_or_create_google_user(identity)
+    except google_auth_service.GoogleAuthError as exc:
+        return _error(t(f'google.{exc.key}'), exc.status_code)
+    except UnverifiedAccountError as exc:
+        return _error(t('google.account_unverified'), exc.status_code)
+    except UserServiceError as exc:
+        return _error(exc.message, exc.status_code)
     return _start_session(user_data)
 
 

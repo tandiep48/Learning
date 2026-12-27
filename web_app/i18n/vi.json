@@ -40,6 +40,13 @@
         "mail_off": "Hiện chưa gửi được email",
         "mail_failed": "Không gửi được email. Vui lòng thử lại sau."
     },
+    "google": {
+        "not_configured": "Chưa hỗ trợ đăng nhập bằng Google",
+        "invalid": "Đăng nhập bằng Google thất bại. Vui lòng thử lại.",
+        "unreachable": "Không kết nối được với Google. Vui lòng thử lại.",
+        "email_unverified": "Hãy xác minh email với Google trước",
+        "account_unverified": "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu và xác minh email, sau đó bạn có thể dùng Google."
+    },
     "flash": {
         "invalid_login": "Tên đăng nhập hoặc mật khẩu không đúng",
         "username_no_spaces": "Tên đăng nhập không được chứa khoảng trắng",

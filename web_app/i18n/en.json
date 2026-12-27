@@ -40,6 +40,13 @@
         "mail_off": "Email is not available right now",
         "mail_failed": "The email could not be sent. Please try again later."
     },
+    "google": {
+        "not_configured": "Google sign-in is not available",
+        "invalid": "Google sign-in failed. Please try again.",
+        "unreachable": "Google could not be reached. Please try again.",
+        "email_unverified": "Verify your email with Google first",
+        "account_unverified": "An account with this email already exists. Sign in with its password and verify the email, then you can use Google."
+    },
     "flash": {
         "invalid_login": "Invalid username or password",
         "username_no_spaces": "Username must not contain spaces",

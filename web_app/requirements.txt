@@ -20,3 +20,6 @@ rapidfuzz
 vosk
 SQLAlchemy
 google-cloud-storage
+# Verifies Google sign-in tokens (requests is its HTTP transport).
+google-auth
+requests
